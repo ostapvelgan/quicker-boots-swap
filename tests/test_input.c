@@ -313,11 +313,11 @@ int main(void) {
     CHECK(qbs_hop_hold(1000, 1000 + QBS_HOP_HOLD_NS, 1) == 1 && qbs_hop_hold(1000, 1001 + QBS_HOP_HOLD_NS, 1) == 0, "hop hold: at most 2 s old");
     CHECK(qbs_hop_step(0, 5, 1) == QBS_HOP_IDLE && qbs_hop_step(100, 99, 1) == QBS_HOP_WAIT && qbs_hop_step(100, 100, 1) == QBS_HOP_FIRE, "hop step: idle, wait, fire when due");
     CHECK(qbs_hop_step(100, 100, 0) == QBS_HOP_WAIT && qbs_hop_step(100, 100 + QBS_HOP_HOLD_NS, 0) == QBS_HOP_WAIT && qbs_hop_step(100, 101 + QBS_HOP_HOLD_NS, 1) == QBS_HOP_DROP, "hop step: waits for the guide, dropped when too late");
-    CHECK(qbs_hop_delay_ns(1, 1) == 40000000LL && qbs_hop_delay_ns(2, 2) == 40000000LL, "hop delay: same pair 40 ms");
-    CHECK(qbs_hop_delay_ns(1, 2) == 130000000LL && qbs_hop_delay_ns(2, 1) == 130000000LL, "hop delay: other pair 130 ms");
-    CHECK(qbs_hop_delay_ns(0, 1) == 130000000LL, "hop delay: unknown current pair counts as other");
-    CHECK(qbs_icon_pct(1) == 105 && qbs_icon_pct(2) == 123 && qbs_icon_pct(1) != qbs_icon_pct(2), "icon: Iron 105%, Hover 123%");
-    CHECK(qbs_icon_dy(1) == 2.7f && qbs_icon_dy(2) == 6.1f, "icon: Iron up 2.7, Hover up 6.1");
+    CHECK(qbs_hop_delay_ns(1, 1) == 35000000LL && qbs_hop_delay_ns(2, 2) == 35000000LL, "hop delay: same pair 35 ms");
+    CHECK(qbs_hop_delay_ns(1, 2) == 150000000LL && qbs_hop_delay_ns(2, 1) == 150000000LL, "hop delay: other pair 150 ms");
+    CHECK(qbs_hop_delay_ns(0, 1) == 150000000LL, "hop delay: unknown current pair counts as other");
+    CHECK(qbs_icon_pct(1) == 110 && qbs_icon_pct(2) == 110, "icon: Iron and Hover share 110%");
+    CHECK(qbs_icon_dy(1) == 5.5f && qbs_icon_dy(2) == 0.7f, "icon: Iron up 5.5, Hover up 0.7");
     CHECK(qbs_icon_pct(0) == qbs_icon_pct(1) && qbs_icon_dy(0) == qbs_icon_dy(1), "icon: unknown pair gets Iron's");
 
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);

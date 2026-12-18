@@ -224,8 +224,8 @@ int64_t qbs_hop_delay_ns(int cur, int fin_pair) { return cur && cur == fin_pair 
 /* Measured by the lead on the 88% build (1440p recording, selected tile 395 zoomed px inside): Hover body 260 wide, bottom 55 above the tile's bottom; Iron body 275 wide.
    Wanted: a margin of ~8 raw px under the shoe and at its sides. Factors over 88%: Hover x1.40 -> 123, Iron x1.19 -> 105. The Y shifts (up, +Y assumed) are the lead's
    9 and 4 raw px at the selected size, times 0.68 layout units per raw px (1440p/1080 layout, selected tile 1.11x): 6.1 and 2.7. The ratio is an estimate, not proven. */
-int qbs_icon_pct(int pair) { return pair == 2 ? 123 : 105; }
-float qbs_icon_dy(int pair) { return pair == 2 ? 6.1f : 2.7f; }
+int qbs_icon_pct(int pair) { /* round 4: both pairs share one scale (Hover at 123% looked too big) */  (void)pair; return 110; }
+float qbs_icon_dy(int pair) { return pair == 2 ? 0.7f : 5.5f; }
 int qbs_hop_hold(int64_t pending_ns, int64_t now_ns, int part_match) {
     return pending_ns != 0 && part_match && now_ns >= pending_ns && now_ns - pending_ns <= QBS_HOP_HOLD_NS;
 }
