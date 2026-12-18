@@ -1,6 +1,6 @@
 # Releases - Quicker Boots Swap
 
-Nothing is published yet. Version 1.0 is in development (work in progress). Releases will be built by CI (`.github/workflows/build.yml`)
-and published as GitHub releases on a tag; there is no GameBanana page.
+Version 1.0 is ready for its first release. Releases are built by CI (`.github/workflows/build.yml`) and published as GitHub releases
+on a tag; there is no GameBanana page. Nothing is published yet.
 
 See `RELEASE_LICENSES.md` for the license grant.

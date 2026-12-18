@@ -1,4 +1,6 @@
-/* Quicker Boots Swap 1.0 (HSML edition): hold D-pad Down opens the game's equipment drawer with the boots pairs; releasing on the other pair wears it.
+/* Quicker Boots Swap 1.0 (HSML edition): as adult Link, hold D-pad Down (200 ms) and the game's own Quick Select opens as a drawer with the boots pairs
+   you own (Iron, Hover); a tap stays the game's own toggle. Release on the other pair wears it; a plain release on the current pair changes nothing;
+   A marks Equip / Unequip (the release carries it out), B cancels, Y does nothing. Child Link, menus, events and other open drawers keep the game's D-pad Down.
    The hooks and the way the drawer is borrowed are taken from Hyrule Masquerade (PixelSage, MIT) at b22cceb (its mask drawer), with the list
    filter, open check and assignment turned to the two boots pairs. Names are prefixed qbs_. Log lines start with [quicker-boots-swap].
    A hook acts only while the open drawer is ours (boots_mode); every other drawer (R, Masquerade's, Sync's) goes straight to the game's own call. */

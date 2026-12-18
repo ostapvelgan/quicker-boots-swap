@@ -23,7 +23,7 @@
         "authors": [
             "ostapvelgan"
         ],
-        "description": "Work in progress. Planned: hold D-pad Down as adult Link and a boots drawer opens (Iron, then Hover boots); release carries out the choice. A tap stays the game's own. HSML edition: no game rebuild.",
+        "description": "Boots quick drawer for adult Link, the way Hyrule Masquerade's drawer works for masks; based on Hyrule Masquerade by PixelSage, not part of the Hyrule HUD Suite. Tap D-pad Down (under 200 ms): the game's own on/off for the selected boots, unchanged. Hold D-pad Down (200 ms or more): the game's Quick Select opens as a drawer with the boots you own, Iron Boots then Hover Boots (no Kokiri tile), on the slot's current pair; move with the sticks. Release on the other pair to wear it; a plain release on the current pair changes nothing. A marks the tile under the cursor with Equip or Unequip (A again flips it, A on another tile moves it; the prompt reads Select / Equip or Select / Unequip) and the release of D-pad Down carries it out: Equip wears the pair, Unequip makes it the slot's pair, not worn. B cancels; Y does nothing. Blue tile = worn after the release, light brown = the slot's pair when not worn. The slot bounces after a release that changes it. Child Link, adult Link with no Iron or Hover Boots, menus, events and everywhere the game's own tap would not act keep the game's own D-pad Down. Works alongside Hyrule Masquerade and Hyrule Armory Sync: while their drawers (or the R drawer) are open this mod leaves D-pad Down to the game. HSML edition: no game rebuild.",
         "license": {
             "spdx": "MIT AND GPL-3.0-or-later",
             "files": [
@@ -66,18 +66,24 @@
                 {
                     "id": "standard",
                     "label": "Standard",
-                    "verified": []
+                    "verified": [
+                        {
+                            "platform": "triforce",
+                            "version": "v1.0",
+                            "level": "gameplay",
+                            "date": "2026-12-18",
+                            "note": "User play test of the Linux .so on Triforce v1.0 with the DLSS Auto branch, built from source, with HSML 2.1.5's native Linux loader, test save File 3, final builds: a tap is the game's own toggle; a hold opens the drawer on the selected pair with the caption right from the first frame; the game's arrows and scroll bar stay, \"By Type / Sort\" is hidden, \"Select\" shows the right stick; release on the other pair wears it; a plain release on the current pair changes nothing; B cancels; A marks Equip or Unequip and the label names what the next A does; the release carries the mark out, including Unequip on the other pair without a hop; blue and light brown tile looks; the game's generic equip sounds; the icons at one scale; the slot's bounce after a change on the same pair and after switching pairs; the first A on a tile marks Unequip; the R drawer, Hyrule Masquerade's mask drawer and Hyrule Armory Sync's L drawer unaffected before and after; child Link has no drawer and D-pad Down is untouched. Not tested: the Windows DLL (built by the gate only), controllers other than the user's, a save without one of the pairs. Played together with Hyrule Masquerade, Hyrule Armory and Armory Sync, HUD of Time and the rupee counter."
+                        }
+                    ]
                 }
             ],
             "platforms_untested": [
-                "triforce",
-                "longshot",
-                "hookshot"
+                "triforce"
             ]
         },
         "compatibility": {
             "verified": [],
-            "notes": "Skeleton: hooks the controller update and does nothing else yet. Not play-tested."
+            "notes": "Triforce: the Linux .so was play-tested on Triforce v1.0; it needs HSML 2.1 or newer's native Linux loader and the game build e0f3ccfa (otherwise D-pad Down stays the game's own). The Windows DLL is built but not played. Compatible with Hyrule Masquerade and Hyrule Armory Sync (one drawer at a time). Until it's fixed in HSML, the suite's HUD stacking does not work between a .so mod and a suite mod still loaded as a DLL."
         },
         "icon": "boots",
         "category": "Equipment"
