@@ -45,6 +45,7 @@ enum {
 
 static QbsInput input = { 0 };
 static volatile LONG open_tile = -1, cap_logged;   /* the tile the cursor starts on this open; whether this open's caption line was logged */
+static uint64_t opener_seen;   /* hos_now_ns() of the last opening button of another drawer on any pad */
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs, sort_logs, pr_kept_logs;
 static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
@@ -375,6 +376,10 @@ void qbs_input_update(Ctx *c) {
     const uint32_t prev = plausible(ctl) ? hhs_u32(ctl + 0x114) : 0;
     f_8038a220(c);
     if (!plausible(ctl)) return;
+    /* This runs once per pad (composite, children, stubs) and not every pad's held word carries L, so the other drawers' opening buttons are looked for
+       across pads in time, before any early exit: with none seen for 100 ms the flag is stale (a cancel or Sync's own close never reached
+       main+0x33C9AB8) and dropped, so the boots drawer opens again. */
+    if (!qbs_other_open(other_open ? 1 : 0, hhs_u32(ctl + 0x114), (uint64_t)hos_now_ns(), &opener_seen, 100000000ULL) && other_open) InterlockedExchange(&other_open, 0);
     if (hhs_u8(ctl + 0x139) & 1) return;   /* the update's early exit: nothing was read this frame */
     if (input.phase != QBS_IDLE && dn_ctl && ctl != dn_ctl) return;   /* another controller: untouched */
     const uint32_t held = hhs_u32(ctl + 0x114);

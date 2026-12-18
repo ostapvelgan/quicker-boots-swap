@@ -78,6 +78,9 @@ int qbs_age_arg(int latch);
 int qbs_age_rearm(int latch, int gate_was, int gate_now);
 /* May our drawer take D-pad Down: not while R or Up is held, nor while another Quick Select (Sync's L drawer, the mask drawer) is open. */
 int qbs_guard_ok(uint32_t held, int other_open);
+/* The other_open flag, valid while an opening button of ANOTHER drawer (L, R, ZL, ZR, D-pad Up = the mask drawer; never D-pad Down, that is ours)
+   was seen on any pad within `window` (ns) of `now`; `last` remembers when. Feed it every pad call: not every pad's held word carries the button. */
+int qbs_other_open(int flag, uint32_t held, uint64_t now, uint64_t *last, uint64_t window);
 
 /* The A step and the mark (Masquerade's hm_input.c a_step, first_choice, label_choice). Choices: Equip or Unequip. */
 enum { QBS_CH_EQUIP = 0, QBS_CH_UNEQUIP = 1 };

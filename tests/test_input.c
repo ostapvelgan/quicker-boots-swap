@@ -184,6 +184,22 @@ int main(void) {
     CHECK(qbs_guard_ok(QBS_UP, 0) == 0, "guard: Up held -> left to the game");
     CHECK(qbs_guard_ok(QBS_DOWN, 1) == 0, "guard: another Quick Select open -> left to the game");
     CHECK(qbs_guard_ok(QBS_DOWN, 0) == 1, "guard: Down alone, none open -> ours");
+    /* sticky other_open: the update runs per pad and some pads' held words lack L, so the opening buttons of ANOTHER drawer are looked for across pads, in time */
+    { const uint64_t W = 100000000ULL, F = 16000000ULL; uint64_t last = 0, t = F; int ok = 1;
+      const uint32_t openers[] = { 1u << 12, 1u << 13, 1u << 14, 1u << 15, QBS_UP };
+      for (int i = 0; i < 5; i++) { last = 0; t += F; if (!qbs_other_open(1, openers[i], t, &last, W)) ok = 0; }
+      CHECK(ok, "other_open: stands while L, R, ZL, ZR or D-pad Up (the mask drawer) is held");
+      last = 0; t = F; int kept = 1;
+      for (int i = 0; i < 125; i++) { t += F; if (!qbs_other_open(1, (1u << 13) | QBS_DOWN, t, &last, W)) kept = 0;
+        if (!qbs_other_open(1, QBS_DOWN, t, &last, W)) kept = 0; if (!qbs_other_open(1, 0, t, &last, W)) kept = 0; }
+      CHECK(kept, "other_open: pads without the button between pads with it do not drop the flag");
+      int gone = 0; for (int i = 0; i < 10; i++) { t += F; if (!qbs_other_open(1, QBS_B, t, &last, W)) { gone = 1; break; } }
+      CHECK(gone, "other_open: dead once no pad had an opening button for 100 ms (cancel, then release)");
+      CHECK(!qbs_other_open(1, QBS_B, t + 5 * F, &last, W) && !qbs_other_open(1, 0, t + 50 * F, &last, W), "other_open: stays dead");
+      last = 0; t = F; int dn = 1; for (int i = 0; i < 30; i++) { t += F; if (qbs_other_open(1, QBS_DOWN, t, &last, W) && i > 7) dn = 0; }
+      CHECK(dn, "other_open: our own Down held after a cancel does not keep the flag (the boots drawer can open)");
+      last = 0; CHECK(!qbs_other_open(1, QBS_B, F, &last, W), "other_open: no opening button ever seen: no flag");
+      last = 0; CHECK(!qbs_other_open(0, 1u << 14, F, &last, W), "other_open: no flag, no other drawer"); }
 
     /* the prompt (brief 03c): due once per open, on the open the game just passed, whatever the array call's screen was */
     CHECK(qbs_prompt_due(1, 1, 1, 1, 3, 3, 2) == 1, "prompt: ours, fresh layout from this open, not yet applied -> due");

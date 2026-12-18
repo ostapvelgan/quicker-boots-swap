@@ -4,7 +4,7 @@
         {
             "id": "quicker-boots-swap",
             "name": "Quicker Boots Swap",
-            "version": "1.0",
+            "version": "1.0.1",
             "dll": "QuickerBootsSwap.dll",
             "so": "QuickerBootsSwap.so",
             "stub_all_sources": true,

@@ -1,8 +1,8 @@
 {
     "build": "quicker-boots-swap",
-    "display_version": "1.0",
+    "display_version": "1.0.1",
     "license_statement": [
-        "Quicker Boots Swap v1.0 (HSML edition). Copyright (c) 2026 PixelSage and ostapvelgan. Based on Hyrule Masquerade by PixelSage; not part of the Hyrule HUD Suite.",
+        "Quicker Boots Swap v1.0.1 (HSML edition). Copyright (c) 2026 PixelSage and ostapvelgan. Based on Hyrule Masquerade by PixelSage; not part of the Hyrule HUD Suite.",
         "",
         "Licensed under the MIT License (see LICENSE). The built DLL and .so also contain GPL-3.0-or-later code (hhs_core.c, hos.h) and are distributed under GPL-3.0-or-later; see NOTICE.md.",
         "Third-party components below keep their own licenses. HSML is installed separately and is not part of this package."
@@ -19,7 +19,7 @@
         "schema": "hhs-package/1",
         "id": "ostapvelgan.quicker-boots-swap",
         "name": "Quicker Boots Swap",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "authors": [
             "ostapvelgan"
         ],

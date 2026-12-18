@@ -2,7 +2,7 @@
 
 An HSML mod for *The Legend of Zelda: Ocarina of Time* (Switch 2) that gives adult Link's boots the quick drawer Hyrule Masquerade
 gives masks: hold D-pad Down, pick a pair, release. Based on Hyrule Masquerade by PixelSage (MIT); an independent mod, **not part of
-the Hyrule HUD Suite**. Version 1.0, HSML edition (Windows DLL and Linux `.so`); played on Triforce on Linux.
+the Hyrule HUD Suite**. Version 1.0.1, HSML edition (Windows DLL and Linux `.so`); played on Triforce on Linux.
 
 Without the mod, a short press of D-pad Down puts the boots selected in the Equipment screen on or takes them off, and choosing
 *which* boots are selected needs the pause menu. With it, you can do that in play.
