@@ -38,9 +38,8 @@ enum {
 /* the boots icons sit inside the tile frame as Hyrule Masquerade's mask icons do (its ICON_SCALE / ICON_X / ICON_Y at b22cceb, the same tile layout) */
 #define ICON_SCALE 0.62379748f
 #define ICON_X 6.5143161f
-/* the user wanted the icons bigger with a few pixels of margin, and the boots sat high in the frame: ICON_PCT and ICON_DY are the two numbers to tune (logged at the first icons) */
-#define ICON_DY -2.5f
-#define ICON_Y (-5.4285407f + ICON_DY)
+/* the icon's size and Y offset are per pair (qbs_icon_pct / qbs_icon_dy in qbs_input.c, host-checked); ICON_Y is the base translate, as Masquerade's */
+#define ICON_Y0 (-5.4285407f)
 
 static QbsInput input = { 0 };
 static volatile LONG open_tile = -1, cap_logged;   /* the tile the cursor starts on this open; whether this open's caption line was logged */
@@ -145,7 +144,7 @@ static uint32_t mk_open, mk_seen, sp_close_a, sp_a_open, sp_asg, fin_open, bl_op
 static int fin_pair, fin_worn, bl_reflog, bl_lflog, bl_flog;
 static uint64_t sp_tile[16], sp_tile_scr;
 static uint32_t sp_snd; static int sp_snd_kind, sp_snd_before;   /* an A press whose Equipment sound is still to play (made by the next cursor update) */
-static int64_t hop_pending_ns, hop_due_ns;   /* a release changed what the slot shows (0 = none); the bounce's due time */
+static int64_t hop_pending_ns, hop_due_ns, hop_delay_ns;   /* a release changed what the slot shows (0 = none); the bounce's due time */
 static uint64_t hop_g, drawer_slept;   /* the HUD guide of the bounce; the drawer's emitter put to sleep at the last close */
 static uint64_t pause_emitter(void) {   /* the pause screen's sound emitter [[pl+0x198]+8], 0 when the pause screen is not found */
     const uint64_t mgr = hhs_u64(HHS_M(0x4e84518)), arr = plausible(mgr) ? hhs_u64(mgr + 0x10) : 0;
@@ -528,10 +527,10 @@ void qbs_array(Ctx *c) {
 /* Sync's equipment tile (hhs_sync.c style_icon at armory-1.4) is the model: the game's setup gives a pooled button per-item scale and offsets on panes 1, 2 and 18
    (root+0xb0, +0x160, +0xc60), and the icon pane (root+0xd10, Pa_ReplaceIcon_00) sits inside them; Sync puts those back to plain, then sizes the icon pane, and hides the
    dark marker (+0x630) and the amiibo mark (+0xdc0). 88% of the tile size is Sync's own value for the tunic tiles; it is the starting point here (the user tunes it). */
-#define ICON_PCT 100
-#define ICON_SIZE (ICON_SCALE * (float)ICON_PCT / 100.0f)
+#define ICON_SIZE_OF(pair) (ICON_SCALE * (float)qbs_icon_pct(pair) / 100.0f)
+#define ICON_Y_OF(pair) (ICON_Y0 + qbs_icon_dy(pair))
 static struct { uint32_t type; int ok; float pre[3][4]; uint32_t hid; } icon_diag;   /* what the last style_icon saw (for the log line) */
-static uint64_t styled_hid[16], styled_open[16];
+static uint64_t styled_hid[16], styled_open[16]; static int styled_pair[16];
 static volatile LONG keep_logs;
 static float f32_at(uint64_t a) { return hhs_bits_f32(hhs_u32(a)); }
 static uint64_t icon_root_of(uint64_t slot) {   /* the slot's PaItemBtn_00 root, 0 when the chain is not what we expect */
@@ -543,7 +542,8 @@ static uint64_t icon_root_of(uint64_t slot) {   /* the slot's PaItemBtn_00 root,
     const uint64_t root = hhs_u64(lay + 0x100);
     return plausible(root) ? root : 0;
 }
-static int style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0; 0 when the tile is not what we expect */
+static int style_icon(Ctx *c, uint64_t slot, int pair) {   /* pair 1 Iron, 2 Hover, 0 stock */
+    const int boots = pair != 0;   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0; 0 when the tile is not what we expect */
     icon_diag.ok = 0; icon_diag.hid = 0;
     const uint64_t root = icon_root_of(slot);
     if (!root) return 0;
@@ -559,8 +559,8 @@ static int style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon p
         if (hhs_u8(root + 0x630 + 0xa8) & 1) { hhs_call(c, SET_VISIBLE, root + 0x630, 0); icon_diag.hid |= 1; }
         if (hhs_u8(root + 0xdc0 + 0xa8) & 1) { hhs_call(c, SET_VISIBLE, root + 0xdc0, 0); icon_diag.hid |= 2; }
     }
-    hhs_call_xy(c, SET_SCALE, root + 0xd10, boots ? ICON_SIZE : 1.0f, boots ? ICON_SIZE : 1.0f);
-    hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, boots ? ICON_X : 0.0f, boots ? ICON_Y : 0.0f);
+    hhs_call_xy(c, SET_SCALE, root + 0xd10, boots ? ICON_SIZE_OF(pair) : 1.0f, boots ? ICON_SIZE_OF(pair) : 1.0f);
+    hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, boots ? ICON_X : 0.0f, boots ? ICON_Y_OF(pair) : 0.0f);
     icon_diag.ok = 1;
     return 1;
 }
@@ -576,9 +576,9 @@ static void unstyle(Ctx *c, uint64_t slot) {   /* a tile we sized goes back to s
         style_icon(c, slot, 0);
     }
 }
-static void note_styled(uint64_t slot, uint32_t hid) {
-    for (int i = 0; i < 16; i++) if (styled[i] == slot) { styled_hid[i] |= hid; styled_open[i] = input.opens; return; }
-    for (int i = 0; i < 16; i++) if (!styled[i]) { styled[i] = slot; styled_hid[i] = hid; styled_open[i] = input.opens; return; }
+static void note_styled(uint64_t slot, uint32_t hid, int pair) {
+    for (int i = 0; i < 16; i++) if (styled[i] == slot) { styled_hid[i] |= hid; styled_open[i] = input.opens; styled_pair[i] = pair; return; }
+    for (int i = 0; i < 16; i++) if (!styled[i]) { styled[i] = slot; styled_hid[i] = hid; styled_open[i] = input.opens; styled_pair[i] = pair; return; }
 }
 /* per frame while the open drawer is ours: a tile of this open whose icon pane is not at our size any more is sized again; the first time it is logged */
 static void icon_keep(Ctx *c) {
@@ -588,9 +588,10 @@ static void icon_keep(Ctx *c) {
         const uint64_t root = icon_root_of(styled[i]);
         if (!root) continue;
         const float x = f32_at(root + 0xd10 + 0x60), y = f32_at(root + 0xd10 + 0x64);
-        if (!qbs_scale_stale(x, y, ICON_SIZE)) continue;
-        hhs_call_xy(c, SET_SCALE, root + 0xd10, ICON_SIZE, ICON_SIZE);
-        hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, ICON_X, ICON_Y);
+        const int pr = styled_pair[i];
+        if (!qbs_scale_stale(x, y, ICON_SIZE_OF(pr))) continue;
+        hhs_call_xy(c, SET_SCALE, root + 0xd10, ICON_SIZE_OF(pr), ICON_SIZE_OF(pr));
+        hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, ICON_X, ICON_Y_OF(pr));
         if (InterlockedIncrement(&keep_logs) <= 6) {
             char b[120]; snprintf(b, sizeof b, "icon: the game rewrote the icon scale to %.3f / %.3f, set again", (double)x, (double)y);
             qlog("[quicker-boots-swap] %s", b);
@@ -606,14 +607,14 @@ void qbs_icon(Ctx *c) {
     if (!bk) { unstyle(c, slot); f_80a95ef0(c); return; }
     c->x[2] = 0xffffffffULL;   /* -1: no item texture is queued for this slot by the game */
     f_80a95ef0(c);
-    const int styled_ok = style_icon(c, slot, 1);
-    if (styled_ok) note_styled(slot, icon_diag.hid);
-    if (InterlockedIncrement(&icon_logs) <= 4) {   /* what the pane that draws holds now (read back), and what the game had put on panes 1, 2 and 18 */
+    const int styled_ok = style_icon(c, slot, bk);
+    if (styled_ok) note_styled(slot, icon_diag.hid, bk);
+    if (InterlockedIncrement(&icon_logs) <= 12) {   /* what the pane that draws holds now (read back), and what the game had put on panes 1, 2 and 18 */
         char b[300];
         if (styled_ok) {
             const uint64_t root = icon_root_of(slot);
-            snprintf(b, sizeof b, "icon: sized at %d%%, read back scale %.3f / %.3f translate %.2f / %.2f; before: p1 %.2f/%.2f+%.1f/%.1f p2 %.2f/%.2f+%.1f/%.1f p18 %.2f/%.2f+%.1f/%.1f hid %u",
-                     ICON_PCT, (double)f32_at(root + 0xd10 + 0x60), (double)f32_at(root + 0xd10 + 0x64), (double)f32_at(root + 0xd10 + 0x6c), (double)f32_at(root + 0xd10 + 0x70),
+            snprintf(b, sizeof b, "icon: pair %d sized at %d%%, read back scale %.3f / %.3f translate %.2f / %.2f; before: p1 %.2f/%.2f+%.1f/%.1f p2 %.2f/%.2f+%.1f/%.1f p18 %.2f/%.2f+%.1f/%.1f hid %u",
+                     bk, qbs_icon_pct(bk), (double)f32_at(root + 0xd10 + 0x60), (double)f32_at(root + 0xd10 + 0x64), (double)f32_at(root + 0xd10 + 0x6c), (double)f32_at(root + 0xd10 + 0x70),
                      (double)icon_diag.pre[0][0], (double)icon_diag.pre[0][1], (double)icon_diag.pre[0][2], (double)icon_diag.pre[0][3],
                      (double)icon_diag.pre[1][0], (double)icon_diag.pre[1][1], (double)icon_diag.pre[1][2], (double)icon_diag.pre[1][3],
                      (double)icon_diag.pre[2][0], (double)icon_diag.pre[2][1], (double)icon_diag.pre[2][2], (double)icon_diag.pre[2][3], icon_diag.hid);
@@ -717,7 +718,7 @@ void qbs_assign(Ctx *c) {
     int snd_kind = 0, snd_before = 0;
     const int a_done = sp_close_a && mk >= 0 && mk == bk;   /* this open's A mark is the pair released on: the A press already sounded */
     const int snd = qbs_release_sound(rc, bk, cur, a_done, &snd_kind, &snd_before) == QBS_RS_SOUND;
-    if (qbs_slot_changed(cur, worn, fin_pair, fin_worn)) hop_pending_ns = hos_now_ns();   /* the HUD slot bounce (qbs_head_using) */
+    if (qbs_slot_changed(cur, worn, fin_pair, fin_worn)) { hop_pending_ns = hos_now_ns(); hop_delay_ns = qbs_hop_delay_ns(cur, fin_pair); }   /* the HUD slot bounce (qbs_head_using) */
     if (rc == QBS_REL_NOTHING) { qlog("[quicker-boots-swap] release on the worn pair: nothing changed%s", ""); close_plain(c, "no change"); return; }
     boots_snap(c, "before equip");
     const int steps = qbs_release_steps(rc);
@@ -950,7 +951,7 @@ void qbs_shortcut_open(Ctx *c) {
 
 /* The HUD slot bounce (ported from Hyrule Masquerade QT 1.3). A release that changed what the D-pad Down slot shows leaves a pending hop. The HUD guide's
    update (0x2D4970, x0 = the guide G) calls SetUsing(boots part [G+0x70], using [G+0x178], animate) at 0x2D4B3C: the first such call after the release is
-   passed animate = 0 (the slot changes without its bounce), and the bounce is made 80 ms later (QBS_HOP_DELAY_NS) from the entry hook of the same update (never from a stored
+   passed animate = 0 (the slot changes without its bounce), and the bounce is made later (qbs_hop_delay_ns: 40 ms on the same pair, 130 ms on the other) from the entry hook of the same update (never from a stored
    pointer: x0 must be G again). The timing decisions are qbs_hop_hold / qbs_hop_step. */
 void qbs_head_using(Ctx *c) {
     if (hop_pending_ns) {
@@ -958,7 +959,7 @@ void qbs_head_using(Ctx *c) {
         const int64_t now = hos_now_ns();
         if (qbs_hop_hold(hop_pending_ns, now, plausible(g) && hhs_u64(g + 0x70) == c->x[0])) {
             c->x[2] = 0;
-            hop_g = g; hop_due_ns = now + QBS_HOP_DELAY_NS; hop_pending_ns = 0;
+            hop_g = g; hop_due_ns = now + hop_delay_ns; hop_pending_ns = 0;
             qlog("[quicker-boots-swap] bounce: the slot changes without its animation, the bounce follows%s", "");
         } else if (now - hop_pending_ns > QBS_HOP_HOLD_NS) hop_pending_ns = 0;   /* too old: dropped */
     }

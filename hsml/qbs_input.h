@@ -144,7 +144,14 @@ int qbs_release_sound(int outcome, int item, int cur, int a_done, int *kind, int
 /* the bounce: a release bounces the slot when what the D-pad Down slot shows changes (another pair, or worn <-> not worn) */
 int qbs_slot_changed(int cur, int worn, int fin_pair, int fin_worn);
 #define QBS_HOP_HOLD_NS  2000000000LL
-#define QBS_HOP_DELAY_NS 80000000LL   /* Masquerade waits 150 ms; the boots' bounce felt a little late, so 80 ms */
+#define QBS_HOP_DELAY_SAME_NS  40000000LL    /* the bounce after a change on the same pair (A: worn <-> not worn): a little earlier than the 80 ms of 976edac */
+#define QBS_HOP_DELAY_OTHER_NS 130000000LL   /* the bounce after switching to the other pair: a little later (Masquerade waits 150 ms) */
+/* the bounce's delay: SAME when the release leaves the slot on the pair it showed (cur, known), else OTHER */
+int64_t qbs_hop_delay_ns(int cur, int fin_pair);
+/* The icon of a pair in its tile: a size in percent of the tile size (ICON_SCALE) and the Y offset added to the base translate. Hover's body is narrower and sits higher
+   in its picture than Iron's, so each pair has its own. pair 1 = Iron, 2 = Hover; anything else gets Iron's. The numbers are estimates from a recording (see qbs_input.c). */
+int qbs_icon_pct(int pair);
+float qbs_icon_dy(int pair);
 enum { QBS_HOP_IDLE = 0, QBS_HOP_WAIT, QBS_HOP_FIRE, QBS_HOP_DROP };
 /* a pending hop is taken by the first SetUsing call of the HUD guide that is for the part it shows, when no more than the hold old */
 int qbs_hop_hold(int64_t pending_ns, int64_t now_ns, int part_match);
