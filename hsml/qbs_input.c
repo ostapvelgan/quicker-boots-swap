@@ -95,3 +95,14 @@ int qbs_guard_ok(uint32_t held, int other_open) { return !other_open && !(held &
 
 int qbs_pane_hide(int visible_now) { return visible_now ? 1 : 0; }
 int qbs_pane_restore(int we_hid, int visible_now) { return we_hid && !visible_now; }
+
+int qbs_prompt_due(int open, int mine, int fresh, int have_screen, uint32_t sc_opens, uint32_t opens, uint32_t applied) {
+    return open && mine && fresh && have_screen && sc_opens == opens && applied != opens;
+}
+int qbs_prompt_keep_due(int open, int mine, int fresh, int applied_this_open, int same_layout) {
+    return open && mine && fresh && applied_this_open && same_layout;
+}
+int qbs_scale_stale(float x, float y, float want) {
+    const float dx = x - want, dy = y - want;
+    return dx > 0.001f || dx < -0.001f || dy > 0.001f || dy < -0.001f;
+}

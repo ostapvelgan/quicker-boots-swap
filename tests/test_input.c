@@ -132,6 +132,24 @@ int main(void) {
     CHECK(qbs_guard_ok(QBS_DOWN, 1) == 0, "guard: another Quick Select open -> left to the game");
     CHECK(qbs_guard_ok(QBS_DOWN, 0) == 1, "guard: Down alone, none open -> ours");
 
+    /* the prompt (brief 03c): due once per open, on the open the game just passed, whatever the array call's screen was */
+    CHECK(qbs_prompt_due(1, 1, 1, 1, 3, 3, 2) == 1, "prompt: ours, fresh layout from this open, not yet applied -> due");
+    CHECK(qbs_prompt_due(1, 1, 1, 1, 3, 3, 3) == 0, "prompt: already applied for this open -> not again");
+    CHECK(qbs_prompt_due(1, 1, 1, 1, 2, 3, 2) == 0, "prompt: the layout is from an earlier open -> wait");
+    CHECK(qbs_prompt_due(1, 1, 0, 1, 3, 3, 2) == 0, "prompt: no open method since the list build -> wait");
+    CHECK(qbs_prompt_due(1, 1, 1, 0, 3, 3, 2) == 0, "prompt: no screen yet -> wait");
+    CHECK(qbs_prompt_due(1, 0, 1, 1, 3, 3, 2) == 0, "prompt: not our drawer (R, Sync, mask) -> never");
+    CHECK(qbs_prompt_due(0, 1, 1, 1, 3, 3, 2) == 0, "prompt: drawer not open (cancelled, closed) -> never");
+    CHECK(qbs_prompt_keep_due(1, 1, 1, 1, 1) == 1, "prompt keep: applied this open on the same layout -> read back each frame");
+    CHECK(qbs_prompt_keep_due(1, 1, 1, 0, 1) == 0, "prompt keep: not applied this open -> no");
+    CHECK(qbs_prompt_keep_due(1, 1, 1, 1, 0) == 0, "prompt keep: another layout -> no");
+    CHECK(qbs_prompt_keep_due(1, 0, 1, 1, 1) == 0, "prompt keep: another drawer -> no");
+    CHECK(qbs_prompt_keep_due(0, 1, 1, 1, 1) == 0, "prompt keep: not open -> no");
+    CHECK(qbs_scale_stale(0.5489f, 0.5489f, 0.5489f) == 0, "icon: scale as set -> not stale");
+    CHECK(qbs_scale_stale(1.0f, 1.0f, 0.5489f) == 1, "icon: the game put the scale back to 1 -> stale");
+    CHECK(qbs_scale_stale(0.5489f, 1.0f, 0.5489f) == 1, "icon: one axis rewritten -> stale");
+    CHECK(qbs_scale_stale(0.5495f, 0.5485f, 0.5489f) == 0, "icon: float noise inside the tolerance -> not stale");
+
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;
 }

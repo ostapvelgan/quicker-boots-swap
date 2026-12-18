@@ -47,6 +47,13 @@ int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback);
 int qbs_pane_hide(int visible_now);
 /* Putting it back: only a pane we hid (we_hid) and that is still hidden (visible_now 0); one another drawer hid or recorded since stays as it is. */
 int qbs_pane_restore(int we_hid, int visible_now);
+/* The prompt apply is due once per open of our drawer, when the game's open method has passed a layout in since this open's list build
+   (fresh, with a screen) and that layout is from this very open (sc_opens == opens). The array call's screen is NOT compared: it is another object. */
+int qbs_prompt_due(int open, int mine, int fresh, int have_screen, uint32_t sc_opens, uint32_t opens, uint32_t applied);
+/* The per-frame read-back of what we wrote: only while open, ours, on the layout the apply wrote to, in this open. */
+int qbs_prompt_keep_due(int open, int mine, int fresh, int applied_this_open, int same_layout);
+/* A pane's scale (x, y read back) that is not the wanted one: the game rewrote it, set it again. Tolerance 0.001. */
+int qbs_scale_stale(float x, float y, float want);
 /* What the release does: equip_ok = the drawer was closed by a release (0 after B); item = the pair under the cursor; cur = the slot's pair (0 = unknown). */
 enum { QBS_REL_NOTHING = 0, QBS_REL_EQUIP };
 int qbs_release_outcome(int equip_ok, int item, int cur);

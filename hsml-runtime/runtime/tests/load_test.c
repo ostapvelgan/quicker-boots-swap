@@ -28,7 +28,7 @@ const HhsRtMod hhs_rt_mod = {"Harness", "1", "x", hooks, 1, host_symbols, NULL};
 #include <unistd.h>
 
 #ifndef EXPECT_HOOKS
-#define EXPECT_HOOKS 13   /* 11 callee hooks (the shared drawer sites merge by callee), the open check replaced, the shortcut open entry */
+#define EXPECT_HOOKS 14   /* 12 callee hooks (incl. sort_panes) (the shared drawer sites merge by callee), the open check replaced, the shortcut open entry */
 #endif
 static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 11, expect_replace = 1;
 
@@ -48,6 +48,7 @@ void qbs_assign(Ctx *c) { (void)c; }
 void qbs_icon(Ctx *c) { (void)c; }
 void qbs_select(Ctx *c) { (void)c; }
 void qbs_shortcut_open(Ctx *c) { (void)c; }
+void qbs_sort_panes(Ctx *c) { (void)c; }
 extern const HhsRtMod hhs_rt_mod;
 
 static int fails;

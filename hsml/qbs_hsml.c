@@ -19,6 +19,7 @@ void f_8022fd90(Ctx *c);   /* GameData GetBool (the sort setting) */
 void f_83794350(Ctx *c);   /* the slide's set-selection */
 void f_8331efa0(Ctx *c);   /* the Quick Select open check */
 void f_80a8e0d0(Ctx *c);   /* the list builder (kind) */
+void f_80228350(Ctx *c);   /* the sort panes setup in the shortcut screen's open method */
 
 #define RA(off) (HHS_MAIN + (uint64_t)(off))
 enum {
@@ -36,8 +37,8 @@ enum {
 
 static QbsInput input = { 0 };
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
-static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs;
-static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req, we_hid_guide, we_hid_sort;
+static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs, sort_logs, pr_kept_logs;
+static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
 static uint8_t tile_pair[8];
 static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, pr_sortwin, g_ready;
 static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adult_HoverBoot" };
@@ -237,21 +238,76 @@ void qbs_array(Ctx *c) {
 }
 
 /* ---- the tiles' icons ------------------------------------------------------------------------------------------------------- */
-static void style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0 */
+/* Sync's equipment tile (hhs_sync.c style_icon at armory-1.4) is the model: the game's setup gives a pooled button per-item scale and offsets on panes 1, 2 and 18
+   (root+0xb0, +0x160, +0xc60), and the icon pane (root+0xd10, Pa_ReplaceIcon_00) sits inside them; Sync puts those back to plain, then sizes the icon pane, and hides the
+   dark marker (+0x630) and the amiibo mark (+0xdc0). 88% of the tile size is Sync's own value for the tunic tiles; it is the starting point here (the user tunes it). */
+#define ICON_PCT 88
+#define ICON_SIZE (ICON_SCALE * (float)ICON_PCT / 100.0f)
+static struct { uint32_t type; int ok; float pre[3][4]; uint32_t hid; } icon_diag;   /* what the last style_icon saw (for the log line) */
+static uint64_t styled_hid[16], styled_open[16];
+static volatile LONG keep_logs;
+static float f32_at(uint64_t a) { return hhs_bits_f32(hhs_u32(a)); }
+static uint64_t icon_root_of(uint64_t slot) {   /* the slot's PaItemBtn_00 root, 0 when the chain is not what we expect */
     const uint64_t a = hhs_u64(slot + 0x20), lay = plausible(a) ? hhs_u64(a + 0x80) : 0;
-    if (!plausible(lay) || hhs_u16(lay + 0x13c) != 23) return;
-    const uint64_t root = hhs_u64(lay + 0x100);
-    if (!root) return;
+    icon_diag.type = 0xFFFF;
+    if (!plausible(lay)) return 0;
+    icon_diag.type = hhs_u16(lay + 0x13c);
+    if (icon_diag.type != 23) return 0;
+    return hhs_u64(lay + 0x100);
+}
+static int style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0; 0 when the tile is not what we expect */
+    icon_diag.ok = 0; icon_diag.hid = 0;
+    const uint64_t root = icon_root_of(slot);
+    if (!root) return 0;
     hhs_call(c, SET_VISIBLE, root + 0xd10, 1);
-    hhs_call_xy(c, SET_SCALE, root + 0xd10, boots ? ICON_SCALE : 1.0f, boots ? ICON_SCALE : 1.0f);
+    if (boots) {
+        const uint64_t q[3] = { root + 0xb0, root + 0x160, root + 0xc60 };
+        for (int i = 0; i < 3; i++) {
+            icon_diag.pre[i][0] = f32_at(q[i] + 0x60); icon_diag.pre[i][1] = f32_at(q[i] + 0x64);
+            icon_diag.pre[i][2] = f32_at(q[i] + 0x6c); icon_diag.pre[i][3] = f32_at(q[i] + 0x70);
+            if (hhs_u32(q[i] + 0x6c) || hhs_u32(q[i] + 0x70)) hhs_call_xy(c, SET_TRANSLATE, q[i], 0.0f, 0.0f);
+            if (icon_diag.pre[i][0] != 1.0f || icon_diag.pre[i][1] != 1.0f) hhs_call_xy(c, SET_SCALE, q[i], 1.0f, 1.0f);
+        }
+        if (hhs_u8(root + 0x630 + 0xa8) & 1) { hhs_call(c, SET_VISIBLE, root + 0x630, 0); icon_diag.hid |= 1; }
+        if (hhs_u8(root + 0xdc0 + 0xa8) & 1) { hhs_call(c, SET_VISIBLE, root + 0xdc0, 0); icon_diag.hid |= 2; }
+    }
+    hhs_call_xy(c, SET_SCALE, root + 0xd10, boots ? ICON_SIZE : 1.0f, boots ? ICON_SIZE : 1.0f);
     hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, boots ? ICON_X : 0.0f, boots ? ICON_Y : 0.0f);
+    icon_diag.ok = 1;
+    return 1;
 }
 static void unstyle(Ctx *c, uint64_t slot) {   /* a tile we sized goes back to stock before another drawer sets it up */
-    for (int i = 0; i < 16; i++) if (styled[i] == slot) { styled[i] = 0; style_icon(c, slot, 0); }
+    for (int i = 0; i < 16; i++) if (styled[i] == slot) {
+        styled[i] = 0;
+        const uint64_t root = icon_root_of(slot);
+        if (root) {   /* the two panes we hid come back as they were */
+            if (styled_hid[i] & 1) hhs_call(c, SET_VISIBLE, root + 0x630, 1);
+            if (styled_hid[i] & 2) hhs_call(c, SET_VISIBLE, root + 0xdc0, 1);
+        }
+        styled_hid[i] = 0;
+        style_icon(c, slot, 0);
+    }
 }
-static void note_styled(uint64_t slot) {
-    for (int i = 0; i < 16; i++) if (styled[i] == slot) return;
-    for (int i = 0; i < 16; i++) if (!styled[i]) { styled[i] = slot; return; }
+static void note_styled(uint64_t slot, uint32_t hid) {
+    for (int i = 0; i < 16; i++) if (styled[i] == slot) { styled_hid[i] |= hid; styled_open[i] = input.opens; return; }
+    for (int i = 0; i < 16; i++) if (!styled[i]) { styled[i] = slot; styled_hid[i] = hid; styled_open[i] = input.opens; return; }
+}
+/* per frame while the open drawer is ours: a tile of this open whose icon pane is not at our size any more is sized again; the first time it is logged */
+static void icon_keep(Ctx *c) {
+    if (input.phase != QBS_OPEN || !mine()) return;
+    for (int i = 0; i < 16; i++) {
+        if (!styled[i] || styled_open[i] != input.opens) continue;
+        const uint64_t root = icon_root_of(styled[i]);
+        if (!root) continue;
+        const float x = f32_at(root + 0xd10 + 0x60), y = f32_at(root + 0xd10 + 0x64);
+        if (!qbs_scale_stale(x, y, ICON_SIZE)) continue;
+        hhs_call_xy(c, SET_SCALE, root + 0xd10, ICON_SIZE, ICON_SIZE);
+        hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, ICON_X, ICON_Y);
+        if (InterlockedIncrement(&keep_logs) <= 6) {
+            char b[120]; snprintf(b, sizeof b, "icon: the game rewrote the icon scale to %.3f / %.3f, set again", (double)x, (double)y);
+            qlog("[quicker-boots-swap] %s", b);
+        }
+    }
 }
 void qbs_icon(Ctx *c) {
     const uint64_t slot = c->x[0], obj = c->x[1];
@@ -262,8 +318,20 @@ void qbs_icon(Ctx *c) {
     if (!bk) { unstyle(c, slot); f_80a95ef0(c); return; }
     c->x[2] = 0xffffffffULL;   /* -1: no item texture is queued for this slot by the game */
     f_80a95ef0(c);
-    style_icon(c, slot, 1); note_styled(slot);
-    if (InterlockedIncrement(&icon_logs) <= 4) qlog("[quicker-boots-swap] icon: sized into the tile (scale 0.624, offset 6.51 / -5.43)%s", "");
+    const int styled_ok = style_icon(c, slot, 1);
+    if (styled_ok) note_styled(slot, icon_diag.hid);
+    if (InterlockedIncrement(&icon_logs) <= 4) {   /* what the pane that draws holds now (read back), and what the game had put on panes 1, 2 and 18 */
+        char b[300];
+        if (styled_ok) {
+            const uint64_t root = icon_root_of(slot);
+            snprintf(b, sizeof b, "icon: sized at %d%%, read back scale %.3f / %.3f translate %.2f / %.2f; before: p1 %.2f/%.2f+%.1f/%.1f p2 %.2f/%.2f+%.1f/%.1f p18 %.2f/%.2f+%.1f/%.1f hid %u",
+                     ICON_PCT, (double)f32_at(root + 0xd10 + 0x60), (double)f32_at(root + 0xd10 + 0x64), (double)f32_at(root + 0xd10 + 0x6c), (double)f32_at(root + 0xd10 + 0x70),
+                     (double)icon_diag.pre[0][0], (double)icon_diag.pre[0][1], (double)icon_diag.pre[0][2], (double)icon_diag.pre[0][3],
+                     (double)icon_diag.pre[1][0], (double)icon_diag.pre[1][1], (double)icon_diag.pre[1][2], (double)icon_diag.pre[1][3],
+                     (double)icon_diag.pre[2][0], (double)icon_diag.pre[2][1], (double)icon_diag.pre[2][2], (double)icon_diag.pre[2][3], icon_diag.hid);
+        } else snprintf(b, sizeof b, "icon: NOT sized, the tile's layout type is %u (23 expected)", icon_diag.type);
+        qlog("[quicker-boots-swap] %s", b);
+    }
     const uint64_t pat = hhs_u64(slot + TILE_PATTERN);
     if (plausible(pat)) hhs_call_xy(c, SET_FRAME, pat, 0.0f, 0.0f);   /* a pooled tile keeps its last frame */
     const uint64_t part = hhs_u64(slot + 0x80);
@@ -363,8 +431,7 @@ static void prompt_restore(Ctx *c, uint64_t outer) {   /* outer: the layout the 
     }
     hhs_scratch_end(c, sp);
 }
-static void prompt_apply(Ctx *c) {
-    const uint64_t screen = sc_screen, outer = plausible(screen) ? hhs_u64(screen + 0x28) : 0;
+static void prompt_apply(Ctx *c, uint64_t outer) {   /* outer: the layout the sort_panes call site passed (as Armory Sync takes it) */
     if (!plausible(outer)) return;
     uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x100);
     if (s) {
@@ -394,32 +461,71 @@ static void prompt_apply(Ctx *c) {
     }
     hhs_scratch_end(c, sp);
 }
-static void prompt_tick(Ctx *c) {
-    ensure_init();
-    if (restore_req && sc_fresh && sc_screen) {   /* after a list build that is not ours, once the game's open method has passed the layout in */
-        const uint64_t outer = plausible(sc_screen) ? hhs_u64(sc_screen + 0x28) : 0;
-        restore_req = 0;
-        if (pr_written && plausible(outer) && outer == pr_outer) prompt_restore(c, outer);
-        else pr_written = 0;
+/* the per-frame keep: while the open is ours and the prompt was applied for it, a changed icon text or a shown pane is written again (Masquerade's prompt_keep) */
+static void prompt_keep(Ctx *c) {
+    const uint64_t outer = sp_outer;
+    if (!qbs_prompt_keep_due(input.phase == QBS_OPEN, mine(), sp_fresh != 0, pr_applied == input.opens && pr_written, plausible(outer) && outer == pr_outer)) return;
+    uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x100);
+    if (!s) return;
+    int fixed = 0;
+    const uint64_t pg = hhs_call(c, GRID_FIND_PANE, outer, pr_guide1_pane), pw = hhs_call(c, GRID_FIND_PANE, outer, pr_sortwin), pi = hhs_call(c, GRID_FIND_PANE, outer, pr_icon_pane);
+    if (plausible(pg) && (hhs_u8(pg + 0xa8) & 1)) { hhs_call(c, SET_VISIBLE, pg, 0); we_hid_guide = 1; fixed = 1; }
+    if (plausible(pw) && (hhs_u8(pw + 0xa8) & 1)) { hhs_call(c, SET_VISIBLE, pw, 0); we_hid_sort = 1; fixed = 1; }
+    const uint64_t bi = pane_box(pi);
+    uint32_t cp = 0, len = 0;
+    if (bi) {
+        box_read(bi, &cp, &len);
+        if (cp != 0xE055) {
+            hhs_store8(pr_buf, 0xEE); hhs_store8(pr_buf + 1, 0x81); hhs_store8(pr_buf + 2, 0x95); hhs_store8(pr_buf + 3, 0);
+            hhs_store64(s, pr_buf); hhs_store64(s + 8, 3); hhs_store64(s + 0x10, ~0ull);
+            hhs_call5(c, PANE_SET_TEXT, pi, s, 0, 0, 0);
+            fixed = 1;
+        }
     }
-    if (input.phase == QBS_OPEN && mine() && sc_fresh && sc_screen && sc_screen == boots_screen && sc_opens == input.opens && pr_applied != input.opens) {
-        pr_applied = input.opens; pr_wait = 0;
-        prompt_apply(c);
-    } else if (input.phase == QBS_OPEN && pr_applied != input.opens && ++pr_wait == 60) {   /* one line per open saying what it waited for */
-        char b[160]; snprintf(b, sizeof b, "prompt: still waiting after 60 frames: mine=%d fresh=%d screen=%d boots_screen_same=%d opens_same=%d", mine(), (int)sc_fresh, sc_screen != 0, sc_screen == boots_screen, sc_opens == input.opens);
+    if (fixed && InterlockedIncrement(&pr_kept_logs) <= 6) {
+        char b[120]; snprintf(b, sizeof b, "prompt: the game changed it again (icon was U+%04X), set again", cp);
         qlog("[quicker-boots-swap] %s", b);
     }
+    hhs_scratch_end(c, sp);
+}
+static void prompt_tick(Ctx *c) {
+    ensure_init();
+    icon_keep(c);
+    if (restore_req && sp_fresh && plausible(sp_outer)) {   /* after a list build that is not ours, once the open method has passed the layout in */
+        restore_req = 0;
+        if (pr_written && sp_outer == pr_outer) prompt_restore(c, sp_outer);
+        else pr_written = 0;
+    }
+    /* "this open is ours": the mode flag, a layout seen by this open's sort_panes call, and the open the game just passed (no screen-identity test: the array call's screen is another object) */
+    if (qbs_prompt_due(input.phase == QBS_OPEN, mine(), sp_fresh != 0, plausible(sp_outer), (uint32_t)sp_opens, input.opens, (uint32_t)pr_applied)) {
+        pr_applied = input.opens; pr_wait = 0;
+        prompt_apply(c, sp_outer);
+    } else if (input.phase == QBS_OPEN && pr_applied != input.opens && ++pr_wait == 60) {   /* one line per open saying what it waited for */
+        char b[160]; snprintf(b, sizeof b, "prompt: still waiting after 60 frames: mine=%d fresh=%d outer=%d opens_same=%d", mine(), (int)sp_fresh, plausible(sp_outer), sp_opens == input.opens);
+        qlog("[quicker-boots-swap] %s", b);
+    }
+    prompt_keep(c);
     if (input.phase != QBS_OPEN) pr_wait = 0;
+}
+/* the sort_panes call site (the same one Armory Sync chains): x19 = the enclosing UIShortCutScreen, [x19+0x28] its layout, which owns the sort window and the button guide parts */
+void qbs_sort_panes(Ctx *c) {
+    const uint64_t scr = c->x[19], outer = plausible(scr) ? hhs_u64(scr + 0x28) : 0;
+    sp_screen = scr; sp_outer = plausible(outer) ? outer : 0; sp_fresh = sp_outer ? 1 : 0; sp_opens = input.opens;
+    if (pr_written) {
+        if (!mine() && sp_outer == pr_outer) restore_req = 1;
+        else if (sp_outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */
+    }
+    if (InterlockedIncrement(&sort_logs) <= 3) {   /* diagnostic only: how the screens relate */
+        char b[160]; snprintf(b, sizeof b, "sort_panes: mine=%d x19==sc_screen=%d x19==boots_screen=%d outer_plausible=%d", mine(), scr == sc_screen, scr == boots_screen, sp_outer != 0);
+        qlog("[quicker-boots-swap] %s", b);
+    }
+    f_80228350(c);
 }
 /* the shortcut screen's open method: only records which screen is live (an entry hook, the game's method runs after) */
 void qbs_shortcut_open(Ctx *c) {
     const uint64_t screen = c->x[0];
     if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
-    const uint64_t outer = hhs_u64(screen + 0x28);
     sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
     InterlockedExchange(&other_open, mine() ? 0 : 1);   /* a Quick Select that is not ours is open: D-pad Down is the game's */
-    if (pr_written) {
-        if (!mine() && outer == pr_outer) restore_req = 1;
-        else if (outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */
-    }
+    sp_fresh = 0;   /* a layout counts only once this open's sort_panes call has passed it */
 }

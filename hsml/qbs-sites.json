@@ -133,6 +133,13 @@
       "kind": "entry",
       "function": "0x33F9500",
       "host": "qbs_shortcut_open"
+    },
+    {
+      "id": "sort_panes",
+      "kind": "call",
+      "at": "0x33F9590",
+      "target": "0x208350",
+      "host": "qbs_sort_panes"
     }
   ]
 }
