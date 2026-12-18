@@ -128,7 +128,7 @@ int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, in
    The game's pause screen plays "button_decide_EquipmentMenu_Impl" with two properties on its emitter: the tile's kind and the state before the press
    (1 = unequipped, the press equips; 2 = equipped, the press unequips). Masks are kind 12 and Lens 22 (measured); the boots have no kinds of their own that we know:
    QBS_SND_GENERIC_A / _B (9, 10) play the generic item equip/unequip sound, the same for both pairs; the user accepted it (the heel-click hop after the close
-   plays the boots' own sounds). They are NOT the boots' Equipment-screen kinds. The diagnostic logs what the game writes. */
+   plays the boots' own sounds). They are NOT the boots' Equipment-screen kinds. */
 #define QBS_SND_GENERIC_A  9
 #define QBS_SND_GENERIC_B 10
 #define QBS_SND_BEFORE_UNEQUIPPED 1

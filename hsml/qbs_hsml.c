@@ -368,21 +368,7 @@ static void poll_stop(const char *why, int flag, uint64_t ms) {
     qlog("[quicker-boots-swap] %s", b);
     poll_on = 0; input.tap_req = 0;
 }
-/* Read-only diagnostic for the boots sound kinds (not proven statically): while the pause screen is open, the pause emitter's u32 [E+0x180] / [E+0x184] are
-   logged when they change (the game writes them when the Equipment screen plays a sound), first 30 changes; checked every 8th frame, and not at all once capped. */
-static void sound_diag(void) {
-    static uint32_t frame, last_k = ~0u, last_b = ~0u, n;
-    if (n >= 30 || (++frame & 7)) return;
-    const uint64_t pe = pause_emitter();
-    if (!pe) return;
-    const uint32_t k = hhs_u32(pe + 0x180), b = hhs_u32(pe + 0x184);
-    if (k == last_k && b == last_b) return;
-    last_k = k; last_b = b; n++;
-    char t[80]; snprintf(t, sizeof t, "kind %u before %u (change %u of 30)", k, b, n);
-    hos_log("[quicker-boots-swap] pause emitter sound properties: %s", t);
-}
 void qbs_input_update(Ctx *c) {
-    sound_diag();
     const uint64_t ctl = c->x[0];
     const uint32_t prev = plausible(ctl) ? hhs_u32(ctl + 0x114) : 0;
     f_8038a220(c);
@@ -939,19 +925,19 @@ void qbs_sort_panes(Ctx *c) {
 /* the shortcut screen's open method: only records which screen is live (an entry hook, the game's method runs after) */
 void qbs_shortcut_open(Ctx *c) {
     const uint64_t screen = c->x[0];
-    if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
-    sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
-    InterlockedExchange(&other_open, mine() ? 0 : 1);   /* a Quick Select that is not ours is open: D-pad Down is the game's */
-    if (drawer_slept) {   /* the drawer's emitter was put to sleep at the last close: awake again, only if the bit is still set (it is ours) */
+    if (drawer_slept) {   /* the drawer's emitter was put to sleep at the last close: awake again, only if the bit is still set (it is ours); before the plausibility return so an implausible screen can't leave it asleep */
         if (plausible(drawer_slept)) { const uint8_t f = hhs_u8(drawer_slept + 0x18); if (f & 2) hhs_store8(drawer_slept + 0x18, (uint8_t)(f & ~2)); }
         drawer_slept = 0;
     }
+    if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
+    sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
+    InterlockedExchange(&other_open, mine() ? 0 : 1);   /* a Quick Select that is not ours is open: D-pad Down is the game's */
     sp_fresh = 0;   /* a layout counts only once this open's sort_panes call has passed it */
 }
 
 /* The HUD slot bounce (ported from Hyrule Masquerade QT 1.3). A release that changed what the D-pad Down slot shows leaves a pending hop. The HUD guide's
    update (0x2D4970, x0 = the guide G) calls SetUsing(boots part [G+0x70], using [G+0x178], animate) at 0x2D4B3C: the first such call after the release is
-   passed animate = 0 (the slot changes without its bounce), and the bounce is made later (qbs_hop_delay_ns: 40 ms on the same pair, 130 ms on the other) from the entry hook of the same update (never from a stored
+   passed animate = 0 (the slot changes without its bounce), and the bounce is made later (qbs_hop_delay_ns: QBS_HOP_DELAY_SAME_NS on the same pair, QBS_HOP_DELAY_OTHER_NS on the other) from the entry hook of the same update (never from a stored
    pointer: x0 must be G again). The timing decisions are qbs_hop_hold / qbs_hop_step. */
 void qbs_head_using(Ctx *c) {
     if (hop_pending_ns) {
