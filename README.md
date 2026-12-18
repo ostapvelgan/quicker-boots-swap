@@ -10,7 +10,7 @@ Without the mod, a short press of D-pad Down puts the boots selected in the Equi
 ## What it does
 - **Tap D-pad Down** (under 200 ms): the game's own on/off for the selected boots, unchanged.
 - **Hold D-pad Down** (200 ms or more), as adult Link in gameplay: the game's own Quick Select opens as a drawer with one tile per pair
-  of boots you own, Iron Boots then Hover Boots (the Equipment screen's order). Each tile shows the game's own icon and name. There is
+  of boots you own, Hover Boots, then Iron Boots (left to right). Each tile shows the game's own icon and name. There is
   no tile for the Kokiri Boots. The drawer opens on the pair in the D-pad Down slot (worn or not; on the first tile if the slot holds
   no pair yet). The drawer slides as the mask drawer does, with the game's own `<` `>` arrows and scroll bar; its "By Type / Sort"
   prompt is hidden. Keep D-pad Down held; move the cursor with the sticks.
