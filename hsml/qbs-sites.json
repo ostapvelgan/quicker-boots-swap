@@ -1,0 +1,13 @@
+{
+  "mod": "Quicker Boots Swap",
+  "about": "Quicker Boots Swap 1.0 (HSML edition): one site, the controller update call, taken from Hyrule Masquerade (b22cceb). `at` is checked as `bl target` in main (build E0F3CCFA).",
+  "sites": [
+    {
+      "id": "input",
+      "kind": "call",
+      "at": "0x36A1D4",
+      "target": "0x36A220",
+      "host": "qbs_input_update"
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+    "build": "quicker-boots-swap",
+    "display_version": "1.0",
+    "license_statement": [
+        "Quicker Boots Swap v1.0 (HSML edition). Copyright (c) 2026 PixelSage and ostapvelgan. Based on Hyrule Masquerade by PixelSage; not part of the Hyrule HUD Suite.",
+        "",
+        "Licensed under the MIT License (see LICENSE). The built DLL and .so also contain GPL-3.0-or-later code (hhs_core.c, hos.h) and are distributed under GPL-3.0-or-later; see NOTICE.md.",
+        "Third-party components below keep their own licenses. HSML is installed separately and is not part of this package."
+    ],
+    "third_party": [
+        {
+            "name": "hsml.h, the HSML API header (Clausioporosis)",
+            "license": "MIT",
+            "notice_file": "rt:third_party/hsml/LICENSE",
+            "notice": "Used unmodified (from HSML 1.2.0's source) to build the DLL. HSML is a separate program by Clausioporosis (ClaudioSchmidt), https://gamebanana.com/mods/741559: it is not part of this package and this package is not part of HSML. Install HSML from its own release; the Hyrule HUD Suite Manager can do that for you. HSML's license follows."
+        }
+    ],
+    "package": {
+        "schema": "hhs-package/1",
+        "id": "ostapvelgan.quicker-boots-swap",
+        "name": "Quicker Boots Swap",
+        "version": "1.0.0",
+        "authors": [
+            "ostapvelgan"
+        ],
+        "description": "Work in progress. Planned: hold D-pad Down as adult Link and a boots drawer opens (Iron, then Hover boots); release carries out the choice. A tap stays the game's own. HSML edition: no game rebuild.",
+        "license": {
+            "spdx": "MIT AND GPL-3.0-or-later",
+            "files": [
+                "NOTICES.txt"
+            ]
+        },
+        "notices": [
+            "NOTICES.txt"
+        ],
+        "credits": [
+            {
+                "name": "ostapvelgan",
+                "role": "Quicker Boots Swap"
+            },
+            {
+                "name": "PixelSage",
+                "role": "Hyrule Masquerade, the mod this one is based on (MIT)"
+            },
+            {
+                "name": "Clausioporosis (ClaudioSchmidt)",
+                "role": "HSML, the code mod loader this edition runs on (MIT; installed separately, not part of this package): https://gamebanana.com/mods/741559"
+            }
+        ],
+        "provides": [
+            "ostapvelgan.quicker-boots-swap"
+        ],
+        "native_equivalents": [],
+        "dependencies": [],
+        "conflicts": [],
+        "runtime": {
+            "loader": "hsml",
+            "hsml_api": 1,
+            "hsml_min": "1.3.0",
+            "folder": "Quicker Boots Swap",
+            "platforms": [
+                "longshot",
+                "hookshot"
+            ],
+            "variants": [
+                {
+                    "id": "standard",
+                    "label": "Standard",
+                    "verified": []
+                }
+            ],
+            "platforms_untested": [
+                "triforce",
+                "longshot",
+                "hookshot"
+            ]
+        },
+        "compatibility": {
+            "verified": [],
+            "notes": "Skeleton: hooks the controller update and does nothing else yet. Not play-tested."
+        },
+        "icon": "boots",
+        "category": "Equipment"
+    }
+}

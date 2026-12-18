@@ -1,0 +1,32 @@
+{
+    "about": "Quicker Boots Swap (HSML) builds, with the runtime tools (hsml-runtime/runtime/build.ps1 -Config this file). cfg: paths are relative to this file; src:/rt: are the runtime's.",
+    "mods": [
+        {
+            "id": "quicker-boots-swap",
+            "name": "Quicker Boots Swap",
+            "version": "1.0",
+            "dll": "QuickerBootsSwap.dll",
+            "so": "QuickerBootsSwap.so",
+            "stub_all_sources": true,
+            "sources": [
+                "cfg:hsml/qbs_hsml.c",
+                "cfg:hsml/qbs_input.c",
+                "src:core/longshot/host/hhs_core.c",
+                "src:core/longshot/host/hhs_notify.c"
+            ],
+            "include": [
+                "cfg:hsml",
+                "src:core/longshot/host"
+            ],
+            "sites": [
+                "cfg:hsml/qbs-sites.json"
+            ],
+            "variants": [
+                {
+                    "id": "standard",
+                    "label": "Standard"
+                }
+            ]
+        }
+    ]
+}
