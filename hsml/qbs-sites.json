@@ -147,6 +147,34 @@
       "at": "0x33F9590",
       "target": "0x208350",
       "host": "qbs_sort_panes"
+    },
+    {
+      "id": "tile_state",
+      "kind": "call",
+      "at": "0x33CA504",
+      "target": "0x33BCE60",
+      "host": "qbs_tile_equip"
+    },
+    {
+      "id": "grid_update",
+      "kind": "entry",
+      "function": "0x33C9270",
+      "host": "qbs_grid_update",
+      "replace": true
+    },
+    {
+      "id": "close_state",
+      "kind": "call",
+      "at": "0x33C9B9C",
+      "target": "0x33BCE60",
+      "host": "qbs_close_state"
+    },
+    {
+      "id": "close_tile_assign",
+      "kind": "call",
+      "at": "0x33C9BA4",
+      "target": "0x33BCF90",
+      "host": "qbs_close_assign"
     }
   ]
 }

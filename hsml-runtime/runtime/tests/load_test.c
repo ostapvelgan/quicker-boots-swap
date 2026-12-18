@@ -28,9 +28,9 @@ const HhsRtMod hhs_rt_mod = {"Harness", "1", "x", hooks, 1, host_symbols, NULL};
 #include <unistd.h>
 
 #ifndef EXPECT_HOOKS
-#define EXPECT_HOOKS 15   /* 12 callee hooks (incl. sort_panes) (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
+#define EXPECT_HOOKS 18   /* 14 callee hooks (incl. sort_panes, the tile state and the Assign animation), the grid update replaced too (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
 #endif
-static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 12, expect_replace = 2;
+static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 14, expect_replace = 3;
 
 /* stubs for what the generated table (linked here only to read hhs_rt_mod) refers to */
 volatile LONG hhs_rt_active;
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
         else other++;
     }
     snprintf(detail, sizeof detail, "%d callee, %d entry_replace, %d entry, %d other", callee, replace, entry, other);
-    result(v, "hook kinds: 12 callee, 2 replace, 1 entry, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
+    result(v, "hook kinds: 14 callee, 3 replace, 1 entry, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
     for (int i = 0; i < hhs_rt_mod.nhooks && i < hook_calls && i < 32; i++) {
         char nm[160]; snprintf(nm, sizeof nm, "hook %d: f_%llx (%s)", i + 1, (unsigned long long)hook_guest[i], hhs_rt_mod.hooks[i].sites);
         result(v, nm, hook_guest[i] == hhs_rt_mod.hooks[i].guest, hhs_rt_mod.hooks[i].kind == HHS_RT_CALLEE ? "callee" : "entry_replace");
