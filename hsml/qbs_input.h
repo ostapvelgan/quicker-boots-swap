@@ -86,7 +86,7 @@ int qbs_first_choice(int is_current, int worn);
 /* An A press on the tile item: the mark moves to it (a new mark takes its first action) or, when it is already marked, the action flips. */
 void qbs_a_step(int mark, int choice, int item, int first, int *new_mark, int *new_choice);
 /* The action the prompt names for the tile under the cursor: its mark's, else its first. */
-int qbs_label_choice(int mark, int choice, int item, int first);
+int qbs_label_choice(int mark, int choice, int item, int first);   /* the choice the label shows with the cursor on item: what the next A would make of it (qbs_a_step's new choice) */
 /* What the release does with the mark. item = the pair under the cursor, cur = the slot's pair, worn = its worn flag (1/0, -1 unknown).
    A mark counts only when it is on the tile under the cursor; otherwise this is the plain release. */
 enum { QBS_REL_WEAR = 2, QBS_REL_UNEQUIP_CUR, QBS_REL_UNEQUIP_OTHER };
@@ -126,11 +126,11 @@ int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, in
 
 /* ---- the Equipment sounds and the HUD bounce (slice 05) ----
    The game's pause screen plays "button_decide_EquipmentMenu_Impl" with two properties on its emitter: the tile's kind and the state before the press
-   (1 = unequipped, the press equips; 2 = equipped, the press unequips). Masks are kind 12 and Lens 22 (measured); the boots' kinds are NOT proven:
-   QBS_SND_IRON / QBS_SND_HOVER are the best static candidates (the Equipment screen's boots categories), and the shipped diagnostic logs what the game
-   writes so they can be corrected. */
-#define QBS_SND_IRON  9
-#define QBS_SND_HOVER 10
+   (1 = unequipped, the press equips; 2 = equipped, the press unequips). Masks are kind 12 and Lens 22 (measured); the boots have no kinds of their own that we know:
+   QBS_SND_GENERIC_A / _B (9, 10) play the generic item equip/unequip sound, the same for both pairs; the user accepted it (the heel-click hop after the close
+   plays the boots' own sounds). They are NOT the boots' Equipment-screen kinds. The diagnostic logs what the game writes. */
+#define QBS_SND_GENERIC_A  9
+#define QBS_SND_GENERIC_B 10
 #define QBS_SND_BEFORE_UNEQUIPPED 1
 #define QBS_SND_BEFORE_EQUIPPED   2
 enum { QBS_RS_PLAIN = 0, QBS_RS_SOUND = 1 };
@@ -144,7 +144,7 @@ int qbs_release_sound(int outcome, int item, int cur, int a_done, int *kind, int
 /* the bounce: a release bounces the slot when what the D-pad Down slot shows changes (another pair, or worn <-> not worn) */
 int qbs_slot_changed(int cur, int worn, int fin_pair, int fin_worn);
 #define QBS_HOP_HOLD_NS  2000000000LL
-#define QBS_HOP_DELAY_NS 150000000LL
+#define QBS_HOP_DELAY_NS 80000000LL   /* Masquerade waits 150 ms; the boots' bounce felt a little late, so 80 ms */
 enum { QBS_HOP_IDLE = 0, QBS_HOP_WAIT, QBS_HOP_FIRE, QBS_HOP_DROP };
 /* a pending hop is taken by the first SetUsing call of the HUD guide that is for the part it shows, when no more than the hold old */
 int qbs_hop_hold(int64_t pending_ns, int64_t now_ns, int part_match);

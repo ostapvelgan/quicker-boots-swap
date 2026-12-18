@@ -38,7 +38,9 @@ enum {
 /* the boots icons sit inside the tile frame as Hyrule Masquerade's mask icons do (its ICON_SCALE / ICON_X / ICON_Y at b22cceb, the same tile layout) */
 #define ICON_SCALE 0.62379748f
 #define ICON_X 6.5143161f
-#define ICON_Y -5.4285407f
+/* the user wanted the icons bigger with a few pixels of margin, and the boots sat high in the frame: ICON_PCT and ICON_DY are the two numbers to tune (logged at the first icons) */
+#define ICON_DY -2.5f
+#define ICON_Y (-5.4285407f + ICON_DY)
 
 static QbsInput input = { 0 };
 static volatile LONG open_tile = -1, cap_logged;   /* the tile the cursor starts on this open; whether this open's caption line was logged */
@@ -526,7 +528,7 @@ void qbs_array(Ctx *c) {
 /* Sync's equipment tile (hhs_sync.c style_icon at armory-1.4) is the model: the game's setup gives a pooled button per-item scale and offsets on panes 1, 2 and 18
    (root+0xb0, +0x160, +0xc60), and the icon pane (root+0xd10, Pa_ReplaceIcon_00) sits inside them; Sync puts those back to plain, then sizes the icon pane, and hides the
    dark marker (+0x630) and the amiibo mark (+0xdc0). 88% of the tile size is Sync's own value for the tunic tiles; it is the starting point here (the user tunes it). */
-#define ICON_PCT 88
+#define ICON_PCT 100
 #define ICON_SIZE (ICON_SCALE * (float)ICON_PCT / 100.0f)
 static struct { uint32_t type; int ok; float pre[3][4]; uint32_t hid; } icon_diag;   /* what the last style_icon saw (for the log line) */
 static uint64_t styled_hid[16], styled_open[16];
@@ -948,7 +950,7 @@ void qbs_shortcut_open(Ctx *c) {
 
 /* The HUD slot bounce (ported from Hyrule Masquerade QT 1.3). A release that changed what the D-pad Down slot shows leaves a pending hop. The HUD guide's
    update (0x2D4970, x0 = the guide G) calls SetUsing(boots part [G+0x70], using [G+0x178], animate) at 0x2D4B3C: the first such call after the release is
-   passed animate = 0 (the slot changes without its bounce), and the bounce is made 150 ms later from the entry hook of the same update (never from a stored
+   passed animate = 0 (the slot changes without its bounce), and the bounce is made 80 ms later (QBS_HOP_DELAY_NS) from the entry hook of the same update (never from a stored
    pointer: x0 must be G again). The timing decisions are qbs_hop_hold / qbs_hop_step. */
 void qbs_head_using(Ctx *c) {
     if (hop_pending_ns) {

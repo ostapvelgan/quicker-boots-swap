@@ -137,7 +137,7 @@ void qbs_a_step(int mark, int choice, int item, int first, int *new_mark, int *n
     *new_mark = item;
     *new_choice = mark == item ? (choice == QBS_CH_EQUIP ? QBS_CH_UNEQUIP : QBS_CH_EQUIP) : first;
 }
-int qbs_label_choice(int mark, int choice, int item, int first) { return mark >= 0 && mark == item ? choice : first; }
+int qbs_label_choice(int mark, int choice, int item, int first) { int m, c; if (mark < 0 || item < 0) return first; qbs_a_step(mark, choice, item, first, &m, &c); return c; }
 int qbs_release_final(int equip_ok, int mark, int choice, int item, int cur, int worn) {
     if (!equip_ok || item <= 0) return QBS_REL_NOTHING;
     if (mark == item) {
@@ -202,7 +202,7 @@ int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, in
 }
 
 /* ---- the Equipment sounds and the HUD bounce (slice 05) ---- */
-int qbs_sound_kind(int pair) { return pair == QBS_BOOTS_IRON ? QBS_SND_IRON : pair == QBS_BOOTS_HOVER ? QBS_SND_HOVER : 0; }
+int qbs_sound_kind(int pair) { return pair == QBS_BOOTS_IRON ? QBS_SND_GENERIC_A : pair == QBS_BOOTS_HOVER ? QBS_SND_GENERIC_B : 0; }
 int qbs_step_sound(int pair, int choice, int *kind, int *before) {
     const int k = qbs_sound_kind(pair);
     if (!k) return 0;

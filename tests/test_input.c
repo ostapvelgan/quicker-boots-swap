@@ -213,9 +213,24 @@ int main(void) {
       qbs_a_step(2, QBS_CH_UNEQUIP, 2, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 2 && nc == QBS_CH_EQUIP, "A a third time: Equip again");
       qbs_a_step(2, QBS_CH_UNEQUIP, 1, QBS_CH_UNEQUIP, &nm, &nc); CHECK(nm == 1 && nc == QBS_CH_UNEQUIP, "A on Iron (worn pair): the mark moves, first action Unequip");
       qbs_a_step(2, QBS_CH_EQUIP, 1, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 1 && nc == QBS_CH_EQUIP, "A on Iron after Hover: the mark moves, Equip"); }
-    CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 2, QBS_CH_EQUIP) == QBS_CH_UNEQUIP, "label: the marked tile shows its mark's action");
+    /* the label names what the NEXT A would do (hm_label_choice): a pure function of (mark, choice, tile, first) */
+    CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 2, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: the marked tile shows what the next A makes of its mark (Unequip -> Equip)");
+    CHECK(qbs_label_choice(2, QBS_CH_EQUIP, 2, QBS_CH_EQUIP) == QBS_CH_UNEQUIP, "label: the marked tile shows what the next A makes of its mark (Equip -> Unequip)");
     CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 1, QBS_CH_UNEQUIP) == QBS_CH_UNEQUIP, "label: another tile shows its own first action (Unequip)");
     CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 1, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: another tile shows its own first action (Equip)");
+    { /* the sequence that went out of phase: A, A, A on one tile; then A on tile 1, move to tile 2, A */
+      int m = -1, ch = QBS_CH_EQUIP, nm, nc, first = QBS_CH_EQUIP, shown, i;
+      int want[3] = { QBS_CH_EQUIP, QBS_CH_UNEQUIP, QBS_CH_EQUIP };   /* the label before each press = what that press then marks */
+      for (i = 0; i < 3; i++) {
+          shown = qbs_label_choice(m, ch, 2, first);
+          qbs_a_step(m, ch, 2, first, &nm, &nc);
+          CHECK(shown == want[i] && shown == nc, "label: before each of A, A, A on one tile the label equals what that press marks");
+          m = nm; ch = nc;
+      }
+      qbs_a_step(m, ch, 1, QBS_CH_UNEQUIP, &nm, &nc); m = nm; ch = nc;   /* A on tile 1 (worn) */
+      CHECK(qbs_label_choice(m, ch, 1, QBS_CH_UNEQUIP) == QBS_CH_EQUIP, "label: on the marked tile 1 the next A would Equip");
+      CHECK(qbs_label_choice(m, ch, 2, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: moved to tile 2 (unmarked) shows its first action");
+    }
     CHECK(qbs_label_choice(-1, QBS_CH_UNEQUIP, 1, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: no mark shows the first action");
     /* the release with a mark */
     CHECK(qbs_release_final(1, -1, 0, 2, 1, 1) == QBS_REL_EQUIP, "release: plain, another pair -> equip it");
@@ -278,18 +293,18 @@ int main(void) {
 
     /* slice 05: the Equipment sounds per step, the release's sound plan, the bounce */
     { int k = 0, b = 0;
-      CHECK(qbs_step_sound(QBS_BOOTS_IRON, QBS_CH_EQUIP, &k, &b) == 1 && k == QBS_SND_IRON && b == QBS_SND_BEFORE_UNEQUIPPED, "step sound: Equip on Iron = Iron's kind, before unequipped");
-      CHECK(qbs_step_sound(QBS_BOOTS_HOVER, QBS_CH_EQUIP, &k, &b) == 1 && k == QBS_SND_HOVER && b == QBS_SND_BEFORE_UNEQUIPPED, "step sound: Equip on Hover = Hover's kind");
-      CHECK(qbs_step_sound(QBS_BOOTS_HOVER, QBS_CH_UNEQUIP, &k, &b) == 1 && k == QBS_SND_HOVER && b == QBS_SND_BEFORE_EQUIPPED, "step sound: Unequip on Hover = Hover's kind, before equipped");
-      CHECK(qbs_step_sound(QBS_BOOTS_IRON, QBS_CH_UNEQUIP, &k, &b) == 1 && k == QBS_SND_IRON && b == QBS_SND_BEFORE_EQUIPPED, "step sound: Unequip on Iron");
+      CHECK(qbs_step_sound(QBS_BOOTS_IRON, QBS_CH_EQUIP, &k, &b) == 1 && k == QBS_SND_GENERIC_A && b == QBS_SND_BEFORE_UNEQUIPPED, "step sound: Equip on Iron = Iron's kind, before unequipped");
+      CHECK(qbs_step_sound(QBS_BOOTS_HOVER, QBS_CH_EQUIP, &k, &b) == 1 && k == QBS_SND_GENERIC_B && b == QBS_SND_BEFORE_UNEQUIPPED, "step sound: Equip on Hover = Hover's kind");
+      CHECK(qbs_step_sound(QBS_BOOTS_HOVER, QBS_CH_UNEQUIP, &k, &b) == 1 && k == QBS_SND_GENERIC_B && b == QBS_SND_BEFORE_EQUIPPED, "step sound: Unequip on Hover = Hover's kind, before equipped");
+      CHECK(qbs_step_sound(QBS_BOOTS_IRON, QBS_CH_UNEQUIP, &k, &b) == 1 && k == QBS_SND_GENERIC_A && b == QBS_SND_BEFORE_EQUIPPED, "step sound: Unequip on Iron");
       CHECK(qbs_step_sound(0, QBS_CH_EQUIP, &k, &b) == 0 && qbs_step_sound(3, QBS_CH_EQUIP, &k, &b) == 0, "step sound: an unknown pair has none");
-      CHECK(QBS_SND_IRON != QBS_SND_HOVER && QBS_SND_IRON != 12 && QBS_SND_HOVER != 12 && QBS_SND_IRON != 22 && QBS_SND_HOVER != 22, "step sound: boots kinds differ from each other and from mask 12 / Lens 22");
+      CHECK(QBS_SND_GENERIC_A != QBS_SND_GENERIC_B && QBS_SND_GENERIC_A != 12 && QBS_SND_GENERIC_B != 12 && QBS_SND_GENERIC_A != 22 && QBS_SND_GENERIC_B != 22, "step sound: boots kinds differ from each other and from mask 12 / Lens 22");
       /* the release: Iron worn (cur=1, worn) */
-      CHECK(qbs_release_sound(QBS_REL_EQUIP, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_HOVER && b == QBS_SND_BEFORE_UNEQUIPPED, "release sound: wearing Hover plays Hover's equip sound");
-      CHECK(qbs_release_sound(QBS_REL_WEAR, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_IRON && b == QBS_SND_BEFORE_UNEQUIPPED, "release sound: putting the slot's pair on plays its equip sound");
-      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_CUR, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_IRON && b == QBS_SND_BEFORE_EQUIPPED, "release sound: taking the worn pair off plays its unequip sound");
-      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_CUR, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_IRON && b == QBS_SND_BEFORE_EQUIPPED, "release sound: taking off the worn pair plays the worn pair's sound, not the selected one's");
-      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_OTHER, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_HOVER && b == QBS_SND_BEFORE_EQUIPPED, "release sound: selecting the other pair unworn plays the unequip sound");
+      CHECK(qbs_release_sound(QBS_REL_EQUIP, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_GENERIC_B && b == QBS_SND_BEFORE_UNEQUIPPED, "release sound: wearing Hover plays Hover's equip sound");
+      CHECK(qbs_release_sound(QBS_REL_WEAR, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_GENERIC_A && b == QBS_SND_BEFORE_UNEQUIPPED, "release sound: putting the slot's pair on plays its equip sound");
+      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_CUR, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_GENERIC_A && b == QBS_SND_BEFORE_EQUIPPED, "release sound: taking the worn pair off plays its unequip sound");
+      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_CUR, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_GENERIC_A && b == QBS_SND_BEFORE_EQUIPPED, "release sound: taking off the worn pair plays the worn pair's sound, not the selected one's");
+      CHECK(qbs_release_sound(QBS_REL_UNEQUIP_OTHER, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_SOUND && k == QBS_SND_GENERIC_B && b == QBS_SND_BEFORE_EQUIPPED, "release sound: selecting the other pair unworn plays the unequip sound");
       CHECK(qbs_release_sound(QBS_REL_NOTHING, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_PLAIN, "release sound: no change = the plain close");
       CHECK(qbs_release_sound(QBS_REL_EQUIP, QBS_BOOTS_HOVER, QBS_BOOTS_IRON, 1, &k, &b) == QBS_RS_PLAIN && qbs_release_sound(QBS_REL_UNEQUIP_CUR, QBS_BOOTS_IRON, QBS_BOOTS_IRON, 1, &k, &b) == QBS_RS_PLAIN, "release sound: an A mark already sounded = the plain close");
       CHECK(qbs_release_sound(QBS_REL_EQUIP, 0, QBS_BOOTS_IRON, 0, &k, &b) == QBS_RS_PLAIN, "release sound: an unknown pair = the plain close"); }
@@ -298,7 +313,7 @@ int main(void) {
     CHECK(qbs_hop_hold(1000, 1000 + QBS_HOP_HOLD_NS, 1) == 1 && qbs_hop_hold(1000, 1001 + QBS_HOP_HOLD_NS, 1) == 0, "hop hold: at most 2 s old");
     CHECK(qbs_hop_step(0, 5, 1) == QBS_HOP_IDLE && qbs_hop_step(100, 99, 1) == QBS_HOP_WAIT && qbs_hop_step(100, 100, 1) == QBS_HOP_FIRE, "hop step: idle, wait, fire when due");
     CHECK(qbs_hop_step(100, 100, 0) == QBS_HOP_WAIT && qbs_hop_step(100, 100 + QBS_HOP_HOLD_NS, 0) == QBS_HOP_WAIT && qbs_hop_step(100, 101 + QBS_HOP_HOLD_NS, 1) == QBS_HOP_DROP, "hop step: waits for the guide, dropped when too late");
-    CHECK(QBS_HOP_DELAY_NS == 150000000LL, "hop delay: 150 ms");
+    CHECK(QBS_HOP_DELAY_NS == 80000000LL, "hop delay: 80 ms");
 
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;
