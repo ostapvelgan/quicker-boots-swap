@@ -77,6 +77,9 @@ int qbs_cursor_tile(int cur, const uint8_t *tile, int n) {
     for (int i = 0; i < n; i++) if (cur && tile[i] == cur) return i;
     return 0;
 }
+int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback) {
+    return sel >= 0 && sel < n && tile[sel] > 0 ? tile[sel] : fallback;
+}
 int qbs_release_outcome(int equip_ok, int item, int cur) {
     if (!equip_ok || item <= 0) return QBS_REL_NOTHING;
     return item == cur ? QBS_REL_NOTHING : QBS_REL_EQUIP;

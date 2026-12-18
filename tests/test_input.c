@@ -86,6 +86,16 @@ int main(void) {
       CHECK(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 2) == 1, "cursor: on Hover when Hover is the slot's pair");
       CHECK(qbs_cursor_tile(0, t, 2) == 0, "cursor: first tile when the pair is unknown");
       CHECK(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 1) == 0, "cursor: first tile when the pair is not listed"); }
+    /* the release's pair: the game's own selection, not the caption's stale tile 0 */
+    { uint8_t t[2] = { QBS_BOOTS_IRON, QBS_BOOTS_HOVER };
+      CHECK(qbs_release_item(0, t, 2, QBS_BOOTS_HOVER) == QBS_BOOTS_IRON, "release item: selection on tile 0 -> Iron");
+      CHECK(qbs_release_item(1, t, 2, QBS_BOOTS_IRON) == QBS_BOOTS_HOVER, "release item: selection on tile 1 -> Hover, whatever the caption");
+      /* play check: Iron worn, cursor opened on Iron (tile 0 of Iron+Hover) and not moved: the pair must be Iron, so the release changes nothing */
+      CHECK(qbs_release_outcome(1, qbs_release_item(qbs_cursor_tile(QBS_BOOTS_IRON, t, 2), t, 2, QBS_BOOTS_HOVER), QBS_BOOTS_IRON) == QBS_REL_NOTHING, "release without moving on the worn Iron: nothing");
+      /* ... and on the worn Hover (tile 1) with the caption stale on tile 0 */
+      CHECK(qbs_release_outcome(1, qbs_release_item(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 2), t, 2, QBS_BOOTS_IRON), QBS_BOOTS_HOVER) == QBS_REL_NOTHING, "release without moving on the worn Hover: nothing");
+      CHECK(qbs_release_item(5, t, 2, QBS_BOOTS_HOVER) == QBS_BOOTS_HOVER, "release item: selection out of range -> the fallback");
+      CHECK(qbs_release_item(-1, t, 2, QBS_BOOTS_IRON) == QBS_BOOTS_IRON, "release item: selection unreadable (-1) -> the fallback"); }
     /* the release outcome */
     CHECK(qbs_release_outcome(1, QBS_BOOTS_HOVER, QBS_BOOTS_IRON) == QBS_REL_EQUIP, "release on the other pair wears it");
     CHECK(qbs_release_outcome(1, QBS_BOOTS_IRON, QBS_BOOTS_IRON) == QBS_REL_NOTHING, "release on the current pair does nothing");

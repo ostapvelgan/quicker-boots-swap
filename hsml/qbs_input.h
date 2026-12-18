@@ -40,6 +40,9 @@ int qbs_down_not_new(const QbsInput *s, uint32_t held, uint32_t prev);
 int qbs_plan_boots(int iron_count, int hover_count, uint8_t *out);
 /* The tile the cursor starts on: the slot's pair (cur, 0 = unknown) if listed, else the first. */
 int qbs_cursor_tile(int cur, const uint8_t *tile, int n);
+/* The pair a release means: the tile the game's own selection is on (the slide's index, sel) when it is a listed tile, else the fallback
+   (the caption's pair, which the game leaves on tile 0 at open). */
+int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback);
 /* What the release does: equip_ok = the drawer was closed by a release (0 after B); item = the pair under the cursor; cur = the slot's pair (0 = unknown). */
 enum { QBS_REL_NOTHING = 0, QBS_REL_EQUIP };
 int qbs_release_outcome(int equip_ok, int item, int cur);

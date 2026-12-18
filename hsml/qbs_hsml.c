@@ -25,17 +25,21 @@ enum {
     OWNED_COUNT = 0x5963E0, EQUIP_NAME = 0xA7ACD0, EQUIP_EVENT = 0x33AC230, ICON_REQUEST = 0xA73920, EQUIP_ARRAY = 0xA6F790,
     SET_VISIBLE = 0x20AEA0, READ_EQUIPPED = 0xA7A860, MASK_VISIBLE = 0x2D04A0, GAME_DATA_CELL = 0x4C7E180, POUCH_STRUCT = 0x3BC0,
     POUCH_CELL = 0x4C7E0D0, SET_FRAME = 0x2D2D90, OPEN_SETTER = 0x834960, GRID_FIND_PANE = 0x43E1E0, PANE_SET_TEXT = 0x439520,
-    TEXT_FROM_LABEL = 0xA6B060, TEXT_MANAGER_CELL = 0x4E982E0, TEXT_INIT = 0xA66F70
+    TEXT_FROM_LABEL = 0xA6B060, SET_TRANSLATE = 0x20A3E0, SET_SCALE = 0xB29B20, TEXT_MANAGER_CELL = 0x4E982E0, TEXT_INIT = 0xA66F70
 };
 #define TILE_PATTERN 0x58   /* a tile's icon pattern animation */
 #define HOLD_NS 200000000ULL
+/* the boots icons sit inside the tile frame as Hyrule Masquerade's mask icons do (its ICON_SCALE / ICON_X / ICON_Y at b22cceb, the same tile layout) */
+#define ICON_SCALE 0.62379748f
+#define ICON_X 6.5143161f
+#define ICON_Y -5.4285407f
 
 static QbsInput input = { 0 };
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
-static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged;
-static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_applied, hid_outer, restore_req;
+static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs;
+static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req;
 static uint8_t tile_pair[8];
-static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, g_ready;
+static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, pr_sortwin, g_ready;
 static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adult_HoverBoot" };
 
 static int plausible(uint64_t p) { return p >= 0x10000 && !(p & 7); }
@@ -77,6 +81,7 @@ static void ensure_init(void) {   /* guest strings, made once, on first use */
     pr_buf = hhs_guest_bytes(zero, sizeof zero);
     pr_icon_pane = hhs_guest_copy("Pa_Guide_00/T_Icon_00");
     pr_guide1_pane = hhs_guest_copy("Pa_Guide_01");
+    pr_sortwin = hhs_guest_copy("Pa_SortWindow_00");
     pr_file = hhs_guest_copy("LayoutMsg/ShortCut_01");
     pr_lbl_icon = hhs_guest_copy("Pa_Guide_00-T_Icon_00");
     g_ready = 1;
@@ -161,6 +166,7 @@ void qbs_ui(Ctx *c) {
     }
     if (g && !was) InterlockedExchange(&other_open, 0);   /* a stuck flag clears when gameplay comes back */
     was = g;
+    prompt_tick(c);   /* every frame: the open drawer hides the HUD, so the gameplay gate is down while it is up */
     if (!g) return;
     /* child-tap measurement: read only, its own cap of 6 */
     if (input.phase == QBS_PENDING && before_flag == -2) {
@@ -175,7 +181,6 @@ void qbs_ui(Ctx *c) {
         }
         before_flag = -2;
     }
-    prompt_tick(c);
 }
 
 /* ---- the list builder in boots mode ---------------------------------------------------------------------------------------- */
@@ -232,15 +237,33 @@ void qbs_array(Ctx *c) {
 }
 
 /* ---- the tiles' icons ------------------------------------------------------------------------------------------------------- */
+static void style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0 */
+    const uint64_t a = hhs_u64(slot + 0x20), lay = plausible(a) ? hhs_u64(a + 0x80) : 0;
+    if (!plausible(lay) || hhs_u16(lay + 0x13c) != 23) return;
+    const uint64_t root = hhs_u64(lay + 0x100);
+    if (!root) return;
+    hhs_call(c, SET_VISIBLE, root + 0xd10, 1);
+    hhs_call_xy(c, SET_SCALE, root + 0xd10, boots ? ICON_SCALE : 1.0f, boots ? ICON_SCALE : 1.0f);
+    hhs_call_xy(c, SET_TRANSLATE, root + 0xd10, boots ? ICON_X : 0.0f, boots ? ICON_Y : 0.0f);
+}
+static void unstyle(Ctx *c, uint64_t slot) {   /* a tile we sized goes back to stock before another drawer sets it up */
+    for (int i = 0; i < 16; i++) if (styled[i] == slot) { styled[i] = 0; style_icon(c, slot, 0); }
+}
+static void note_styled(uint64_t slot) {
+    for (int i = 0; i < 16; i++) if (styled[i] == slot) return;
+    for (int i = 0; i < 16; i++) if (!styled[i]) { styled[i] = slot; return; }
+}
 void qbs_icon(Ctx *c) {
     const uint64_t slot = c->x[0], obj = c->x[1];
-    if (!mine()) { f_80a95ef0(c); return; }
+    if (!mine()) { unstyle(c, slot); f_80a95ef0(c); return; }
     const uint32_t idx = icon_idx1 ? (uint32_t)icon_idx1 - 1 : 8;
     int bk = plausible(obj) ? boots_name(hhs_u64(obj)) : 0;
     if (!bk && idx < (uint32_t)tile_count) bk = tile_pair[idx];
-    if (!bk) { f_80a95ef0(c); return; }
+    if (!bk) { unstyle(c, slot); f_80a95ef0(c); return; }
     c->x[2] = 0xffffffffULL;   /* -1: no item texture is queued for this slot by the game */
     f_80a95ef0(c);
+    style_icon(c, slot, 1); note_styled(slot);
+    if (InterlockedIncrement(&icon_logs) <= 4) qlog("[quicker-boots-swap] icon: sized into the tile (scale 0.624, offset 6.51 / -5.43)%s", "");
     const uint64_t pat = hhs_u64(slot + TILE_PATTERN);
     if (plausible(pat)) hhs_call_xy(c, SET_FRAME, pat, 0.0f, 0.0f);   /* a pooled tile keeps its last frame */
     const uint64_t part = hhs_u64(slot + 0x80);
@@ -256,6 +279,8 @@ void qbs_select(Ctx *c) {   /* x1 = the tile index the cursor starts on */
     if (mine() && tile_count > 1) {
         const int at = qbs_cursor_tile(current_pair(c), tile_pair, (int)tile_count);
         if (at >= 0) c->x[1] = (uint64_t)at;
+        char b[96]; snprintf(b, sizeof b, "open: game selection set to tile %d of %d (worn pair %d)", at, (int)tile_count, current_pair(c));
+        qlog("[quicker-boots-swap] %s", b);
     }
     f_83794350(c);
 }
@@ -269,8 +294,14 @@ void qbs_assign(Ctx *c) {
     }
     if (lr == RA(0x33C8ED8)) { qlog("[quicker-boots-swap] blocked the open-time item assignment%s", ""); return; }   /* the game's would put an item in the R slot */
     const uint32_t ok = input.equip_ok; input.equip_ok = 0;
-    const uint64_t str = hhs_u64(screen + 0x2b0);
-    const int bk = boots_name(str);
+    const int cap = boots_name(hhs_u64(screen + 0x2b0));   /* the caption's pair: stale (tile 0) after an open */
+    const uint64_t slide = hhs_u64(screen + 0x68);
+    const int sel = plausible(slide) ? (int)hhs_u32(slide + 0x4c) : -1;   /* the game's own selection, as Masquerade reads it */
+    const int bk = qbs_release_item(sel, tile_pair, (int)tile_count, cap);
+    if (ok && InterlockedIncrement(&sel_logs) <= 40) {
+        char b[120]; snprintf(b, sizeof b, "close: selection tile %d of %d -> pair %d (caption pair %d)", sel, (int)tile_count, bk, cap);
+        qlog("[quicker-boots-swap] %s", b);
+    }
     if (!ok) { qlog("[quicker-boots-swap] closed, nothing changed%s", ""); return; }
     if (!bk || !plausible(pouch)) { qlog("[quicker-boots-swap] close: the pair under the cursor is unreadable, nothing changed%s", ""); return; }
     const int cur = current_pair(c);
@@ -324,6 +355,8 @@ static void prompt_restore(Ctx *c, uint64_t outer) {   /* outer: the layout the 
             if (!prompt_label(c, pi, s, pr_lbl_icon)) qlog("[quicker-boots-swap] prompt: the layout's own icon could not be put back%s", "");
         }
         if (plausible(pg)) hhs_call(c, SET_VISIBLE, pg, 1);
+        const uint64_t pw = hhs_call(c, GRID_FIND_PANE, outer, pr_sortwin);
+        if (plausible(pw)) hhs_call(c, SET_VISIBLE, pw, 1);
         qlog("[quicker-boots-swap] prompt: the layout's own prompt is back%s", "");
     }
     hhs_scratch_end(c, sp);
@@ -334,17 +367,23 @@ static void prompt_apply(Ctx *c) {
     uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x100);
     if (s) {
         const uint64_t pg = hhs_call(c, GRID_FIND_PANE, outer, pr_guide1_pane), pi = hhs_call(c, GRID_FIND_PANE, outer, pr_icon_pane);
+        const uint64_t pw = hhs_call(c, GRID_FIND_PANE, outer, pr_sortwin);
         if (plausible(pg)) { hhs_call(c, SET_VISIBLE, pg, 0); hid_outer = outer; pr_written = 1; pr_outer = outer; }   /* the Sort prompt goes; arrows and scroll bar stay */
+        if (plausible(pw)) { hhs_call(c, SET_VISIBLE, pw, 0); pr_written = 1; pr_outer = outer; }   /* and the "By Type" sort-mode header */
+        uint32_t rcp = 0, rlen = 0;
         const uint64_t bi = pane_box(pi);
         if (bi) {   /* the right stick for Select: U+E055 */
             hhs_store8(pr_buf, 0xEE); hhs_store8(pr_buf + 1, 0x81); hhs_store8(pr_buf + 2, 0x95); hhs_store8(pr_buf + 3, 0);
             hhs_store64(s, pr_buf); hhs_store64(s + 8, 3); hhs_store64(s + 0x10, ~0ull);
             hhs_call5(c, PANE_SET_TEXT, pi, s, 0, 0, 0);
-            uint32_t cp, len; box_read(bi, &cp, &len);
+            uint32_t cp, len; box_read(bi, &cp, &len); rcp = cp; rlen = len;
             if (cp != 0xE055) { qlog("[quicker-boots-swap] prompt: the Select icon did not read back, restoring%s", ""); prompt_label(c, pi, s + 0x80, pr_lbl_icon); }
             else { pr_written = 1; pr_outer = outer; }
         } else qlog("[quicker-boots-swap] prompt: the icon pane is not a readable text pane, nothing written%s", "");
         if (!plausible(pg)) qlog("[quicker-boots-swap] prompt: the Sort prompt pane was not found%s", "");
+        if (!plausible(pw)) qlog("[quicker-boots-swap] prompt: the By Type header pane was not found%s", "");
+        char b[140]; snprintf(b, sizeof b, "prompt: Sort prompt %s, By Type header %s, Select icon read back U+%04X (len %u)", plausible(pg) ? "hidden" : "not found", plausible(pw) ? "hidden" : "not found", rcp, rlen);
+        qlog("[quicker-boots-swap] %s", b);
     }
     hhs_scratch_end(c, sp);
 }
@@ -357,9 +396,13 @@ static void prompt_tick(Ctx *c) {
         else pr_written = 0;
     }
     if (input.phase == QBS_OPEN && mine() && sc_fresh && sc_screen && sc_screen == boots_screen && sc_opens == input.opens && pr_applied != input.opens) {
-        pr_applied = input.opens;
+        pr_applied = input.opens; pr_wait = 0;
         prompt_apply(c);
+    } else if (input.phase == QBS_OPEN && pr_applied != input.opens && ++pr_wait == 60) {   /* one line per open saying what it waited for */
+        char b[160]; snprintf(b, sizeof b, "prompt: still waiting after 60 frames: mine=%d fresh=%d screen=%d boots_screen_same=%d opens_same=%d", mine(), (int)sc_fresh, sc_screen != 0, sc_screen == boots_screen, sc_opens == input.opens);
+        qlog("[quicker-boots-swap] %s", b);
     }
+    if (input.phase != QBS_OPEN) pr_wait = 0;
 }
 /* the shortcut screen's open method: only records which screen is live (an entry hook, the game's method runs after) */
 void qbs_shortcut_open(Ctx *c) {
