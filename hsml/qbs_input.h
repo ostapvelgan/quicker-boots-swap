@@ -97,3 +97,9 @@ int qbs_need_tap(int want_worn, int flag);
 enum { QBS_LOOK_NORMAL = 0, QBS_LOOK_BROWN = 1, QBS_LOOK_BLUE = 2 };
 int qbs_look_open(int item, int cur, int worn, int mark, int choice);
 int qbs_look_close(int item, int pair, int worn_after);
+/* the Select prompt's label: the game's own text, " / Equip  " or " / Unequip  " (two plain spaces) and a zero; its length without the zero, -1 when the text is empty, over 64 bytes, or the zero does not fit */
+#define QBS_PR_TEXT_MAX 64
+#define QBS_PR_LABEL_CAP 96
+int qbs_prompt_label(const uint8_t *game, uint32_t len, int choice, uint8_t *out, uint32_t cap);
+int qbs_box_holds(uint64_t ptr, uint32_t len, uint64_t want_ptr, uint32_t want_len);   /* a text box holds our text: same pointer and byte length */
+int qbs_text_outside(uint64_t text, uint64_t lo, uint64_t hi);   /* a text the game keeps must not live in scratch [lo, hi) */

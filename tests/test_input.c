@@ -221,6 +221,19 @@ int main(void) {
     CHECK(qbs_look_open(2, 1, 1, 2, QBS_CH_EQUIP) != qbs_look_open(2, 1, 1, 2, QBS_CH_UNEQUIP), "look: the mark's action changes the look");
     CHECK(qbs_look_close(2, 2, 0) == QBS_LOOK_BROWN && qbs_look_close(1, 2, 0) == QBS_LOOK_NORMAL && qbs_look_close(2, 2, 1) == QBS_LOOK_BLUE, "look at close: from the release's pair and worn state");
 
+    /* the prompt label: the game's own text, then " / Equip  " or " / Unequip  " (two plain spaces), then a zero */
+    { uint8_t o[96]; const uint8_t g[] = { 'S','e','l','e','c','t' };
+      int n = qbs_prompt_label(g, 6, QBS_CH_EQUIP, o, sizeof o);
+      CHECK(n == 16 && memcmp(o, "Select / Equip  ", 16) == 0 && o[16] == 0, "label: Select / Equip, two spaces, a zero after");
+      n = qbs_prompt_label(g, 6, QBS_CH_UNEQUIP, o, sizeof o);
+      CHECK(n == 18 && memcmp(o, "Select / Unequip  ", 18) == 0 && o[18] == 0, "label: Select / Unequip");
+      CHECK(qbs_prompt_label(g, 0, QBS_CH_EQUIP, o, sizeof o) == -1, "label: an empty game text is refused");
+      CHECK(qbs_prompt_label(g, 65, QBS_CH_EQUIP, o, sizeof o) == -1, "label: a game text over 64 bytes is refused");
+      CHECK(qbs_prompt_label(g, 6, QBS_CH_UNEQUIP, o, 18) == -1 && qbs_prompt_label(g, 6, QBS_CH_UNEQUIP, o, 19) == 18, "label: the zero must fit in the buffer");
+      CHECK(qbs_prompt_label(g, 6, 7, o, sizeof o) == 16, "label: an unknown choice reads as Equip"); }
+    CHECK(qbs_box_holds(0x5000, 3, 0x5000, 3) == 1 && qbs_box_holds(0x5000, 3, 0x5000, 4) == 0 && qbs_box_holds(0x5008, 3, 0x5000, 3) == 0 && qbs_box_holds(0, 3, 0, 3) == 0, "box holds: same pointer and length, never a null pointer");
+    CHECK(qbs_text_outside(0x90000, 0x20000, 0x20100) == 1 && qbs_text_outside(0x20010, 0x20000, 0x20100) == 0 && qbs_text_outside(0x100, 0x20000, 0x20100) == 0, "text outside: not in the scratch window, not a small value");
+
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;
 }

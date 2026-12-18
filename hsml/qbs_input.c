@@ -161,3 +161,16 @@ int qbs_look_open(int item, int cur, int worn, int mark, int choice) {
     return QBS_LOOK_NORMAL;
 }
 int qbs_look_close(int item, int pair, int worn_after) { return qbs_look_open(item, pair, worn_after, -1, QBS_CH_EQUIP); }
+
+int qbs_prompt_label(const uint8_t *game, uint32_t len, int choice, uint8_t *out, uint32_t cap) {
+    const char *t = choice == QBS_CH_UNEQUIP ? " / Unequip  " : " / Equip  ";
+    uint32_t tn = 0;
+    while (t[tn]) tn++;
+    if (len == 0 || len > QBS_PR_TEXT_MAX || len + tn + 1 > cap) return -1;
+    for (uint32_t i = 0; i < len; i++) out[i] = game[i];
+    for (uint32_t i = 0; i < tn; i++) out[len + i] = (uint8_t)t[i];
+    out[len + tn] = 0;
+    return (int)(len + tn);
+}
+int qbs_box_holds(uint64_t ptr, uint32_t len, uint64_t want_ptr, uint32_t want_len) { return want_ptr && ptr == want_ptr && len == want_len; }
+int qbs_text_outside(uint64_t text, uint64_t lo, uint64_t hi) { return text >= 0x10000 && (text < lo || text >= hi); }
