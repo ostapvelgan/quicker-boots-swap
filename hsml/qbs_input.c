@@ -132,7 +132,8 @@ int qbs_scale_stale(float x, float y, float want) {
     return dx > 0.001f || dx < -0.001f || dy > 0.001f || dy < -0.001f;
 }
 
-int qbs_first_choice(int is_current, int worn) { return is_current && worn == 1 ? QBS_CH_UNEQUIP : QBS_CH_EQUIP; }
+/* Masquerade's hm_first_choice: only the selected, unworn pair offers Equip; the worn pair, an unreadable state and any other pair offer Unequip (a plain release already equips another pair) */
+int qbs_first_choice(int is_current, int worn) { return is_current && worn == 0 ? QBS_CH_EQUIP : QBS_CH_UNEQUIP; }
 void qbs_a_step(int mark, int choice, int item, int first, int *new_mark, int *new_choice) {
     *new_mark = item;
     *new_choice = mark == item ? (choice == QBS_CH_EQUIP ? QBS_CH_UNEQUIP : QBS_CH_EQUIP) : first;

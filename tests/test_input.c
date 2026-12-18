@@ -84,7 +84,12 @@ int main(void) {
       CHECK(nc == QBS_CH_UNEQUIP && rc == QBS_REL_UNEQUIP_CUR && wa == 0 && qbs_need_tap(0, 1), "case: worn Iron, A -> Unequip, release -> wanted not worn, a tap is due");
       qbs_a_step(-1, 0, 2, qbs_first_choice(2 == 1, 1), &nm, &nc);   /* unworn Hover while Iron is worn: the first A reads Equip */
       rc = qbs_release_final(1, nm, nc, 2, 1, 1); qbs_release_result(rc, 2, 1, 1, &pair, &wa);
-      CHECK(nc == QBS_CH_EQUIP && rc == QBS_REL_EQUIP && pair == 2 && wa == 1, "case: other pair, A -> Equip, release -> selected and worn");
+      CHECK(nc == QBS_CH_UNEQUIP && rc == QBS_REL_UNEQUIP_OTHER && pair == 2 && wa == 0, "case: other pair, first A -> Unequip, release -> selected, not worn");
+      rc = qbs_release_final(1, -1, 0, 2, 1, 1); qbs_release_result(rc, 2, 1, 1, &pair, &wa);
+      CHECK(rc == QBS_REL_EQUIP && pair == 2 && wa == 1, "case: other pair, no A -> a plain release equips it");
+      qbs_a_step(2, QBS_CH_UNEQUIP, 2, qbs_first_choice(0, 1), &nm, &nc);
+      rc = qbs_release_final(1, nm, nc, 2, 1, 1); qbs_release_result(rc, 2, 1, 1, &pair, &wa);
+      CHECK(nc == QBS_CH_EQUIP && rc == QBS_REL_EQUIP && pair == 2 && wa == 1, "case: other pair, second A -> Equip, release -> selected and worn");
       qbs_a_step(-1, 0, 1, qbs_first_choice(1 == 1, 0), &nm, &nc);   /* slot's pair Iron, not worn: the first A reads Equip */
       rc = qbs_release_final(1, nm, nc, 1, 1, 0); qbs_release_result(rc, 1, 1, 0, &pair, &wa);
       CHECK(nc == QBS_CH_EQUIP && rc == QBS_REL_WEAR && wa == 1 && qbs_need_tap(1, 0), "case: unworn slot pair, A -> Equip, release -> wanted worn, a tap is due");
@@ -206,7 +211,8 @@ int main(void) {
     /* the A step: the mark and the next action (Masquerade's a_step) */
     CHECK(qbs_first_choice(1, 1) == QBS_CH_UNEQUIP, "first choice: the worn pair offers Unequip");
     CHECK(qbs_first_choice(1, 0) == QBS_CH_EQUIP, "first choice: the slot's pair not worn offers Equip");
-    CHECK(qbs_first_choice(0, 1) == QBS_CH_EQUIP, "first choice: another pair offers Equip");
+    CHECK(qbs_first_choice(0, 1) == QBS_CH_UNEQUIP && qbs_first_choice(0, 0) == QBS_CH_UNEQUIP, "first choice: another pair offers Unequip (a plain release already equips it)");
+    CHECK(qbs_first_choice(1, -1) == QBS_CH_UNEQUIP, "first choice: worn state unreadable on the current pair offers Unequip");
     { int nm, nc;
       qbs_a_step(-1, QBS_CH_EQUIP, 2, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 2 && nc == QBS_CH_EQUIP, "A on Hover (not marked): marked Equip");
       qbs_a_step(2, QBS_CH_EQUIP, 2, QBS_CH_EQUIP, &nm, &nc);  CHECK(nm == 2 && nc == QBS_CH_UNEQUIP, "A again on Hover: Unequip");
