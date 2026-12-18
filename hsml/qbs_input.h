@@ -123,3 +123,30 @@ int qbs_poll_decide(int want, int flag, uint64_t elapsed_ms, uint64_t limit_ms, 
 /* 1 when the poll must stop at once: the user's Down (phase PASS, PENDING, OPEN or CANCELLED), another drawer open, the gate down for more than
    the settle after a replay was made, or the age changed between two known values. */
 int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, int replayed, int age_a, int age_b);
+
+/* ---- the Equipment sounds and the HUD bounce (slice 05) ----
+   The game's pause screen plays "button_decide_EquipmentMenu_Impl" with two properties on its emitter: the tile's kind and the state before the press
+   (1 = unequipped, the press equips; 2 = equipped, the press unequips). Masks are kind 12 and Lens 22 (measured); the boots' kinds are NOT proven:
+   QBS_SND_IRON / QBS_SND_HOVER are the best static candidates (the Equipment screen's boots categories), and the shipped diagnostic logs what the game
+   writes so they can be corrected. */
+#define QBS_SND_IRON  9
+#define QBS_SND_HOVER 10
+#define QBS_SND_BEFORE_UNEQUIPPED 1
+#define QBS_SND_BEFORE_EQUIPPED   2
+enum { QBS_RS_PLAIN = 0, QBS_RS_SOUND = 1 };
+/* the kind for a pair (0 = unknown pair) */
+int qbs_sound_kind(int pair);
+/* the sound of an A press's step: the pair's kind and the state before. 0 when the pair is unknown (no sound). */
+int qbs_step_sound(int pair, int choice, int *kind, int *before);
+/* the release's sound: QBS_RS_PLAIN (the plain close: nothing changed, or the A press already sounded the outcome) or QBS_RS_SOUND (the pair's own
+   sound instead of the drawer's close sound). The sound's pair and state come back in *kind / *before. */
+int qbs_release_sound(int outcome, int item, int cur, int a_done, int *kind, int *before);
+/* the bounce: a release bounces the slot when what the D-pad Down slot shows changes (another pair, or worn <-> not worn) */
+int qbs_slot_changed(int cur, int worn, int fin_pair, int fin_worn);
+#define QBS_HOP_HOLD_NS  2000000000LL
+#define QBS_HOP_DELAY_NS 150000000LL
+enum { QBS_HOP_IDLE = 0, QBS_HOP_WAIT, QBS_HOP_FIRE, QBS_HOP_DROP };
+/* a pending hop is taken by the first SetUsing call of the HUD guide that is for the part it shows, when no more than the hold old */
+int qbs_hop_hold(int64_t pending_ns, int64_t now_ns, int part_match);
+/* when due: WAIT before, DROP when more than the hold late, FIRE when the guide is back (x0 == G) */
+int qbs_hop_step(int64_t due_ns, int64_t now_ns, int back);

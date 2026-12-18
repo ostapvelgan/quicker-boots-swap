@@ -200,3 +200,32 @@ int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, in
     if (age_a >= 0 && age_b >= 0 && age_a != age_b) return 1;
     return 0;
 }
+
+/* ---- the Equipment sounds and the HUD bounce (slice 05) ---- */
+int qbs_sound_kind(int pair) { return pair == QBS_BOOTS_IRON ? QBS_SND_IRON : pair == QBS_BOOTS_HOVER ? QBS_SND_HOVER : 0; }
+int qbs_step_sound(int pair, int choice, int *kind, int *before) {
+    const int k = qbs_sound_kind(pair);
+    if (!k) return 0;
+    *kind = k; *before = choice == QBS_CH_UNEQUIP ? QBS_SND_BEFORE_EQUIPPED : QBS_SND_BEFORE_UNEQUIPPED;
+    return 1;
+}
+int qbs_release_sound(int outcome, int item, int cur, int a_done, int *kind, int *before) {
+    if (outcome == QBS_REL_NOTHING || a_done) return QBS_RS_PLAIN;
+    switch (outcome) {
+    case QBS_REL_EQUIP: case QBS_REL_WEAR:
+        return qbs_step_sound(item, QBS_CH_EQUIP, kind, before) ? QBS_RS_SOUND : QBS_RS_PLAIN;
+    case QBS_REL_UNEQUIP_CUR: case QBS_REL_UNEQUIP_OTHER:
+        return qbs_step_sound(outcome == QBS_REL_UNEQUIP_CUR ? cur : item, QBS_CH_UNEQUIP, kind, before) ? QBS_RS_SOUND : QBS_RS_PLAIN;
+    }
+    return QBS_RS_PLAIN;
+}
+int qbs_slot_changed(int cur, int worn, int fin_pair, int fin_worn) { return cur != fin_pair || (worn != 0) != (fin_worn != 0); }
+int qbs_hop_hold(int64_t pending_ns, int64_t now_ns, int part_match) {
+    return pending_ns != 0 && part_match && now_ns >= pending_ns && now_ns - pending_ns <= QBS_HOP_HOLD_NS;
+}
+int qbs_hop_step(int64_t due_ns, int64_t now_ns, int back) {
+    if (!due_ns) return QBS_HOP_IDLE;
+    if (now_ns < due_ns) return QBS_HOP_WAIT;
+    if (now_ns - due_ns > QBS_HOP_HOLD_NS) return QBS_HOP_DROP;
+    return back ? QBS_HOP_FIRE : QBS_HOP_WAIT;
+}
