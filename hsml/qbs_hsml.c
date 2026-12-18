@@ -25,7 +25,6 @@ void f_833dce60(Ctx *c);   /* the tile state setter */
 void f_833dcf90(Ctx *c);   /* the tile Assign animation */
 void f_833c7760(Ctx *c);   /* the place 9/10 worn-flag setter (diagnostic) */
 void f_833cc230(Ctx *c);   /* the equip event (diagnostic) */
-void f_833d74c0(Ctx *c);   /* the Equipment screen's HUD refresh (diagnostic) */
 void f_80a9acd0(Ctx *c);   /* the equip-name call (diagnostic) */
 void f_80228350(Ctx *c);   /* the sort panes setup in the shortcut screen's open method */
 
@@ -640,10 +639,10 @@ int qbs_name(Ctx *c) {
     return 1;
 }
 
-/* ---- diagnostics: what the Equipment screen's A action calls for boots (pass-through, capped) ----------------------------------- */
+/* ---- diagnostics: what the Equipment screen's A action calls for boots (pass-through, capped; the HUD refresh 0x33B74C0 is not a function entry in the build, so it is not hooked) ----------------------------------- */
 static volatile LONG eq_logs;
 static int eq_site(uint64_t lr) {   /* the return addresses of the A action's boots calls (place 9/10 branch of the screen's action) */
-    return lr == RA(0x33BA704) || lr == RA(0x33BA714) || lr == RA(0x33BA73C) || lr == RA(0x33BA7BC) || lr == RA(0x33BA7CC);
+    return lr == RA(0x33BA704) || lr == RA(0x33BA714) || lr == RA(0x33BA7BC) || lr == RA(0x33BA7CC);
 }
 static void eq_diag(Ctx *c, void (*orig)(Ctx *), const char *fn) {
     const uint64_t lr = c->x[30];
@@ -667,7 +666,6 @@ static void eq_diag(Ctx *c, void (*orig)(Ctx *), const char *fn) {
 }
 void qbs_eq_setter(Ctx *c) { eq_diag(c, f_833c7760, "setter"); }
 void qbs_eq_event(Ctx *c) { eq_diag(c, f_833cc230, "event"); }
-void qbs_eq_hud(Ctx *c) { eq_diag(c, f_833d74c0, "hud"); }
 void qbs_eq_name(Ctx *c) { eq_diag(c, f_80a9acd0, "name"); }
 
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */

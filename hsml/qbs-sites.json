@@ -198,13 +198,6 @@
       "host": "qbs_eq_event"
     },
     {
-      "id": "eq_hud",
-      "kind": "call",
-      "at": "0x33BA738",
-      "target": "0x33B74C0",
-      "host": "qbs_eq_hud"
-    },
-    {
       "id": "eq_name",
       "kind": "call",
       "at": "0x33BA7B8",
