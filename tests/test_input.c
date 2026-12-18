@@ -236,6 +236,18 @@ int main(void) {
       qbs_release_result(QBS_REL_NOTHING, 2, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 0, "result: nothing -> as it was");
       qbs_release_result(QBS_REL_WEAR, 1, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 1, "result: wear -> worn"); }
     CHECK(qbs_need_tap(1, 0) == 1 && qbs_need_tap(0, 1) == 1 && qbs_need_tap(1, 1) == 0 && qbs_need_tap(0, 0) == 0 && qbs_need_tap(1, -1) == 0, "need tap: only when the worn flag is known and differs");
+    /* the poll after a release's requested tap: decide from the flag read right before, bounded by time, the user's input wins */
+    CHECK(qbs_poll_decide(0, 0, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_DONE && qbs_poll_decide(1, 1, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_DONE, "poll: the flag equals the wanted state -> stop, never a replay (no double flip)");
+    CHECK(qbs_poll_decide(0, 1, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_REPLAY && qbs_poll_decide(1, 0, 2900, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_REPLAY, "poll: the flag differs, within the time -> replay again");
+    CHECK(qbs_poll_decide(0, 1, QBS_POLL_LIMIT_MS + 1, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_TIMEOUT && qbs_poll_decide(0, 1, QBS_POLL_LIMIT_MS, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_REPLAY, "poll: past the time bound -> give up (no retry count)");
+    CHECK(qbs_poll_decide(0, 1, 100, QBS_POLL_LIMIT_MS, 1) == QBS_POLL_CANCEL && qbs_poll_decide(0, 0, 100, QBS_POLL_LIMIT_MS, 1) == QBS_POLL_CANCEL, "poll: the user's input cancels, whatever the flag");
+    CHECK(qbs_poll_decide(0, -1, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_WAIT && qbs_poll_decide(0, -1, QBS_POLL_LIMIT_MS + 5, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_TIMEOUT, "poll: an unreadable flag is never replayed on, it waits until the bound");
+    CHECK(qbs_poll_cancel(QBS_PASS, 0, 0, 1, 1, 1) == 1 && qbs_poll_cancel(QBS_PENDING, 0, 0, 1, 1, 1) == 1 && qbs_poll_cancel(QBS_OPEN, 0, 0, 1, 1, 1) == 1 && qbs_poll_cancel(QBS_CANCELLED, 0, 0, 1, 1, 1) == 1, "cancel: the user's Down (pass, pending, open, cancelled) cancels");
+    CHECK(qbs_poll_cancel(QBS_IDLE, 0, 0, 1, 1, 1) == 0 && qbs_poll_cancel(QBS_SETTLE, 0, 0, 1, 1, 1) == 0 && qbs_poll_cancel(QBS_TAP, 0, 0, 1, 1, 1) == 0 && qbs_poll_cancel(QBS_DONE, 0, 0, 1, 1, 1) == 0, "cancel: our own replay phases do not cancel");
+    CHECK(qbs_poll_cancel(QBS_IDLE, 1, 0, 1, 1, 1) == 1, "cancel: another drawer open cancels");
+    CHECK(qbs_poll_cancel(QBS_IDLE, 0, QBS_SETTLE_FRAMES + 1, 1, 1, 1) == 1 && qbs_poll_cancel(QBS_IDLE, 0, QBS_SETTLE_FRAMES, 1, 1, 1) == 0, "cancel: the gate down longer than the settle, after a replay, cancels");
+    CHECK(qbs_poll_cancel(QBS_IDLE, 0, 100, 0, 1, 1) == 0, "cancel: before the first replay a closed gate is only waited for");
+    CHECK(qbs_poll_cancel(QBS_IDLE, 0, 0, 1, 1, 0) == 1 && qbs_poll_cancel(QBS_IDLE, 0, 0, 1, 0, 1) == 1 && qbs_poll_cancel(QBS_IDLE, 0, 0, 1, -1, 1) == 0 && qbs_poll_cancel(QBS_IDLE, 0, 0, 1, 0, 0) == 0, "cancel: the age changing between two known values cancels, unknown does not");
     /* tile looks while open */
     CHECK(qbs_look_open(1, 1, 1, -1, 0) == QBS_LOOK_BLUE && qbs_look_open(2, 1, 1, -1, 0) == QBS_LOOK_NORMAL, "look: worn pair blue, other normal");
     CHECK(qbs_look_open(1, 1, 0, -1, 0) == QBS_LOOK_BROWN && qbs_look_open(2, 1, 0, -1, 0) == QBS_LOOK_NORMAL, "look: slot's pair not worn is light brown");

@@ -321,8 +321,23 @@ void qbs_tile_equip(Ctx *c) {   /* the game sets a tile's state: ours get the fr
 }
 
 /* ---- input ---------------------------------------------------------------------------------------------------------------- */
-static volatile LONG snap_req, before_flag = -2, before_rec = -2, press_logs, tap_chk, tap_want = -1, tap_retry, gate_logs;
-static uint64_t last_press_ms;
+static volatile LONG snap_req, before_flag = -2, before_rec = -2, press_logs, poll_on, poll_cd, poll_rt0, poll_age, poll_low, poll_tries, poll_logs, gate_logs, poll_want = -1;
+static uint64_t last_press_ms, poll_t0;
+/* per-controller memory of Down, so a held button logs once (the game derives more controllers from the main one) */
+static uint64_t dn_seen_ctl[4]; static uint8_t dn_seen_val[4];
+static int dn_edge(uint64_t ctl, int down) {
+    int i, free_i = -1;
+    for (i = 0; i < 4; i++) { if (dn_seen_ctl[i] == ctl) break; if (!dn_seen_ctl[i] && free_i < 0) free_i = i; }
+    if (i == 4) { if (free_i < 0) free_i = 0; i = free_i; dn_seen_ctl[i] = ctl; dn_seen_val[i] = 0; }
+    const int edge = down && !dn_seen_val[i];
+    dn_seen_val[i] = down ? 1 : 0;
+    return edge;
+}
+static void poll_stop(const char *why, int flag, uint64_t ms) {
+    char b[160]; snprintf(b, sizeof b, "requested tap poll ended: %s, worn flag %d, wanted %d, %d ms after the release (the game's cooldown included), %d extra replays", why, flag, (int)poll_want, (int)ms, (int)poll_tries);
+    qlog("[quicker-boots-swap] %s", b);
+    poll_on = 0; input.tap_req = 0;
+}
 void qbs_input_update(Ctx *c) {
     const uint64_t ctl = c->x[0];
     const uint32_t prev = plausible(ctl) ? hhs_u32(ctl + 0x114) : 0;
@@ -344,7 +359,7 @@ void qbs_input_update(Ctx *c) {
     }
     {   /* the diagnostics of the toggle rate: every new Down press, the path it took and the time since the previous press (first 40) */
         const uint64_t nowms = (uint64_t)hos_now_ns() / 1000000u;
-        const int newp = (held & QBS_DOWN) && !(prev & QBS_DOWN);
+        const int newp = dn_edge(ctl, (held & QBS_DOWN) ? 1 : 0);
         if (newp && InterlockedIncrement(&press_logs) <= 40) {
             char b[200]; const uint64_t dt = last_press_ms ? nowms - last_press_ms : 0;
             snprintf(b, sizeof b, "Down press: %d ms since the previous one, phase %d -> %d (0 idle, 1 pass = gate closed, 2 pending, 4 cancelled-open, 5 tap, 6 done, 7 settle), gate %d, tap_req %d", (int)dt, (int)was.phase, (int)input.phase, gate, (int)was.tap_req);
@@ -353,8 +368,8 @@ void qbs_input_update(Ctx *c) {
         if (newp) last_press_ms = nowms;
         if (was.phase == QBS_PENDING && input.phase == QBS_TAP && InterlockedIncrement(&press_logs) <= 40) { char b[120]; snprintf(b, sizeof b, "Down released after %d ms: replaying the game's tap", (int)(nowms - last_press_ms)); qlog("[quicker-boots-swap] %s", b); }
         if (input.rtaps != was.rtaps) {
-            InterlockedExchange(&tap_chk, 12);
-            char b[160]; snprintf(b, sizeof b, "requested Down tap replayed to the game (waited %d updates for the gate, %d ms after the last press)", (int)was.tap_wait, (int)(nowms - last_press_ms));
+            InterlockedExchange(&poll_cd, QBS_POLL_EVERY);
+            char b[200]; snprintf(b, sizeof b, "requested Down tap replayed to the game (waited %d updates for the gate, %d ms after the release, %d ms after the last press)", (int)was.tap_wait, (int)(nowms - poll_t0), (int)(nowms - last_press_ms));
             qlog("[quicker-boots-swap] %s", b);
         }
         if (input.giveups != was.giveups) qlog("[quicker-boots-swap] requested Down tap given up: the gameplay gate never rose%s", "");
@@ -381,18 +396,33 @@ void qbs_ui(Ctx *c) {
     if (g && !was) InterlockedExchange(&other_open, 0);   /* a stuck flag clears when gameplay comes back */
     was = g;
     prompt_tick(c);   /* every frame: the open drawer hides the HUD, so the gameplay gate is down while it is up */
+    if (poll_on) {   /* after the release's requested tap: read the flag right before each decision; stop at once when it is the wanted one */
+        const uint64_t nowms = (uint64_t)hos_now_ns() / 1000000u, el = nowms - poll_t0;
+        poll_low = g ? 0 : poll_low + 1;
+        if (age_latch >= 0) { if (poll_age < 0) poll_age = age_latch; }
+        const int cancel = qbs_poll_cancel(input.phase, (int)other_open, (uint32_t)poll_low, input.rtaps != (uint32_t)poll_rt0, (int)poll_age, (int)age_latch);
+        if (cancel) poll_stop("cancelled by the player's input, a drawer, the gate or the age", -2, el);
+        else if (input.giveups) { input.giveups = 0; poll_stop("the gate never rose", -2, el); }
+        else if (g) {
+            if (input.phase != QBS_IDLE || input.tap_req) poll_cd = QBS_POLL_EVERY;   /* our own replay is on its way */
+            else if (--poll_cd <= 0) {
+                int f, r; char nm[48]; boots_read(c, &f, &r, nm);   /* read right before deciding */
+                const int d = qbs_poll_decide((int)poll_want, f, el, QBS_POLL_LIMIT_MS, 0);
+                if (d == QBS_POLL_DONE) poll_stop("done", f, el);
+                else if (d == QBS_POLL_TIMEOUT) poll_stop("timed out", f, el);
+                else if (d == QBS_POLL_REPLAY) {
+                    poll_tries++; input.tap_req = 1; poll_cd = QBS_POLL_EVERY;
+                    if (InterlockedIncrement(&poll_logs) <= 20) { char b[120]; snprintf(b, sizeof b, "requested tap poll: flag %d, wanted %d, replaying again at %d ms after the release (attempt %d)", f, (int)poll_want, (int)el, (int)poll_tries); qlog("[quicker-boots-swap] %s", b); }
+                } else poll_cd = QBS_POLL_EVERY;
+            }
+        }
+    }
     if (!g) return;
     /* child-tap measurement: read only, its own cap of 6 */
     if (input.phase == QBS_PENDING && before_flag == -2) {
         int f, r; char nm[48]; boots_read(c, &f, &r, nm);
         InterlockedExchange(&before_flag, f); InterlockedExchange(&before_rec, r);
     } else if (input.phase == QBS_IDLE && !snap_req) before_flag = -2;
-    if (tap_chk && --tap_chk == 0) {   /* a few frames after a requested tap: did the game toggle? when not, ask once more (twice at most) */
-        int f, r; char nm[48], b[160]; boots_read(c, &f, &r, nm);
-        snprintf(b, sizeof b, "requested tap result: worn flag %d, wanted %d, retries so far %d", f, (int)tap_want, (int)tap_retry);
-        qlog("[quicker-boots-swap] %s", b);
-        if (tap_want >= 0 && qbs_need_tap((int)tap_want, f) && tap_retry < 2 && input.phase == QBS_IDLE) { tap_retry++; input.tap_req = 1; }
-    }
     if (snap_req && --snap_req == 0) {
         if (InterlockedIncrement(&tap_logs) <= 6) {
             int f, r; char nm[48], b[200]; boots_read(c, &f, &r, nm);
@@ -646,8 +676,11 @@ void qbs_assign(Ctx *c) {
     /* the wanted worn state: the game's Down tap flips only the place-10 flag, so replay it when the flag is not what the outcome wants */
     int flag1, rec1; char nm1[48]; boots_read(c, &flag1, &rec1, nm1);
     const int want_worn = (rc == QBS_REL_EQUIP || rc == QBS_REL_WEAR) ? 1 : 0;
-    tap_want = want_worn; tap_retry = 0;
-    if (qbs_need_tap(want_worn, flag1)) input.tap_req = 1;
+    poll_want = want_worn; poll_tries = 0; poll_on = 0;
+    if (qbs_need_tap(want_worn, flag1)) {
+        input.tap_req = 1; input.giveups = 0;
+        poll_on = 1; poll_t0 = (uint64_t)hos_now_ns() / 1000000u; poll_rt0 = input.rtaps; poll_low = 0; poll_cd = QBS_POLL_EVERY; poll_age = age_latch;
+    }
     boots_snap(c, "after equip");
     char b[200]; snprintf(b, sizeof b, "release: outcome %d, pair %d worn %d wanted, read back flag %d record %s%s", rc, bk, want_worn, flag1, nm1[0] ? nm1 : "none", input.tap_req ? ", replaying the Down tap" : "");
     qlog("[quicker-boots-swap] %s", b);

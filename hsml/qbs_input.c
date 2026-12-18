@@ -177,3 +177,18 @@ int qbs_prompt_label(const uint8_t *game, uint32_t len, int choice, uint8_t *out
 }
 int qbs_box_holds(uint64_t ptr, uint32_t len, uint64_t want_ptr, uint32_t want_len) { return want_ptr && ptr == want_ptr && len == want_len; }
 int qbs_text_outside(uint64_t text, uint64_t lo, uint64_t hi) { return text >= 0x10000 && (text < lo || text >= hi); }
+
+int qbs_poll_decide(int want, int flag, uint64_t elapsed_ms, uint64_t limit_ms, int cancel) {
+    if (cancel) return QBS_POLL_CANCEL;
+    if (flag == want) return QBS_POLL_DONE;
+    if (elapsed_ms > limit_ms) return QBS_POLL_TIMEOUT;
+    if (flag != 0 && flag != 1) return QBS_POLL_WAIT;
+    return QBS_POLL_REPLAY;
+}
+int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, int replayed, int age_a, int age_b) {
+    if (phase == QBS_PASS || phase == QBS_PENDING || phase == QBS_OPEN || phase == QBS_CANCELLED) return 1;
+    if (other_open) return 1;
+    if (replayed && gate_low_frames > QBS_SETTLE_FRAMES) return 1;
+    if (age_a >= 0 && age_b >= 0 && age_a != age_b) return 1;
+    return 0;
+}

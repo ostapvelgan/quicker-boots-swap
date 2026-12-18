@@ -17,7 +17,6 @@
 
 enum { QBS_IDLE, QBS_PASS, QBS_PENDING, QBS_OPEN, QBS_CANCELLED, QBS_TAP, QBS_DONE, QBS_SETTLE };
 #define QBS_TAP_WAIT_FRAMES 180         /* updates the release's tap waits for the gameplay gate before it is given up */
-#define QBS_TAP_WAIT_FRAMES 180         /* updates the release's tap waits for the gameplay gate before it is given up */
 #define QBS_SETTLE_FRAMES 6             /* frames between the drawer's close and the replayed Down the release asks for */
 
 typedef struct {
@@ -106,3 +105,14 @@ int qbs_look_close(int item, int pair, int worn_after);
 int qbs_prompt_label(const uint8_t *game, uint32_t len, int choice, uint8_t *out, uint32_t cap);
 int qbs_box_holds(uint64_t ptr, uint32_t len, uint64_t want_ptr, uint32_t want_len);   /* a text box holds our text: same pointer and byte length */
 int qbs_text_outside(uint64_t text, uint64_t lo, uint64_t hi);   /* a text the game keeps must not live in scratch [lo, hi) */
+
+/* The poll after a release's requested tap (the game has its own cooldown after any boots change, so one tap can be ignored). Every ~10 updates
+   the worn flag is read right before deciding. Bounded by time since the release, not by a retry count. */
+#define QBS_POLL_LIMIT_MS 3000
+#define QBS_POLL_EVERY 10               /* updates between a replay's end and the next read */
+enum { QBS_POLL_WAIT, QBS_POLL_REPLAY, QBS_POLL_DONE, QBS_POLL_TIMEOUT, QBS_POLL_CANCEL };
+/* cancel: the user's input wins. flag = the worn flag just read (-1 unreadable). DONE when flag == want (never a replay then). */
+int qbs_poll_decide(int want, int flag, uint64_t elapsed_ms, uint64_t limit_ms, int cancel);
+/* 1 when the poll must stop at once: the user's Down (phase PASS, PENDING, OPEN or CANCELLED), another drawer open, the gate down for more than
+   the settle after a replay was made, or the age changed between two known values. */
+int qbs_poll_cancel(uint32_t phase, int other_open, uint32_t gate_low_frames, int replayed, int age_a, int age_b);
