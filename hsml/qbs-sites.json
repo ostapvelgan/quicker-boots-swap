@@ -175,6 +175,19 @@
       "at": "0x33C9BA4",
       "target": "0x33BCF90",
       "host": "qbs_close_assign"
+    },
+    {
+      "id": "head_using",
+      "kind": "call",
+      "at": "0x2D4B3C",
+      "target": "0x33BACF0",
+      "host": "qbs_head_using"
+    },
+    {
+      "id": "head_update",
+      "kind": "entry",
+      "function": "0x2D4970",
+      "host": "qbs_head_update"
     }
   ]
 }

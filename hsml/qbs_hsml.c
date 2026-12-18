@@ -31,7 +31,7 @@ enum {
     SET_VISIBLE = 0x20AEA0, READ_EQUIPPED = 0xA7A860, MASK_VISIBLE = 0x2D04A0, GAME_DATA_CELL = 0x4C7E180, POUCH_STRUCT = 0x3BC0,
     POUCH_CELL = 0x4C7E0D0, SET_FRAME = 0x2D2D90, OPEN_SETTER = 0x834960, GRID_FIND_PANE = 0x43E1E0, PANE_SET_TEXT = 0x439520,
     TEXT_FROM_LABEL = 0xA6B060, SET_TRANSLATE = 0x20A3E0, SET_SCALE = 0xB29B20, TEXT_MANAGER_CELL = 0x4E982E0, TEXT_INIT = 0xA66F70,
-    TILE_ASSIGN_PLAY = 0x33BCF90, GRID_SLOT_AT = 0x1505A40, TILE_AT = 0x377BEB0, WEAR_SETTER = 0x33A7760
+    TILE_ASSIGN_PLAY = 0x33BCF90, SOUND_POST = 0xAA65D0, SET_USING = 0x33BACF0, GRID_SLOT_AT = 0x1505A40, TILE_AT = 0x377BEB0, WEAR_SETTER = 0x33A7760
 };
 #define TILE_PATTERN 0x58   /* a tile's icon pattern animation */
 #define HOLD_NS 200000000ULL
@@ -142,6 +142,41 @@ static int mk_item = -1, mk_choice, cur_item = -1, rec_cur = -1, rec_worn;   /* 
 static uint32_t mk_open, mk_seen, sp_close_a, sp_a_open, sp_asg, fin_open, bl_open;
 static int fin_pair, fin_worn, bl_reflog, bl_lflog, bl_flog;
 static uint64_t sp_tile[16], sp_tile_scr;
+static uint32_t sp_snd; static int sp_snd_kind, sp_snd_before;   /* an A press whose Equipment sound is still to play (made by the next cursor update) */
+static int64_t hop_pending_ns, hop_due_ns;   /* a release changed what the slot shows (0 = none); the bounce's due time */
+static uint64_t hop_g, drawer_slept;   /* the HUD guide of the bounce; the drawer's emitter put to sleep at the last close */
+static uint64_t pause_emitter(void) {   /* the pause screen's sound emitter [[pl+0x198]+8], 0 when the pause screen is not found */
+    const uint64_t mgr = hhs_u64(HHS_M(0x4e84518)), arr = plausible(mgr) ? hhs_u64(mgr + 0x10) : 0;
+    const uint32_t cnt = plausible(mgr) ? hhs_u32(mgr + 8) : 0;
+    uint64_t pl = 0;
+    for (uint32_t i = 0; plausible(arr) && i < cnt && i < 256; i++) {
+        const uint64_t o = hhs_u64(arr + 8ull * i);
+        if (plausible(o) && hhs_u64(o) == HHS_M(0x4bebaa8)) { pl = o; break; }
+    }
+    const uint64_t pc = pl ? hhs_u64(pl + 0x198) : 0, pe = plausible(pc) ? hhs_u64(pc + 8) : 0;
+    return plausible(pe) ? pe : 0;
+}
+/* An Equipment-screen sound (ported from Hyrule Masquerade QT 1.3, b22cceb): the pause screen's emitter E gets the sound's variant from two properties,
+   u32 [E+0x180] = the kind and u32 [E+0x184] = the state before the press (1 = unequipped, the press equips; 2 = equipped, the press unequips), and the
+   sound is posted once. E sleeps while bit 1 of byte [E+0x18] is set: cleared for the one post and put back. 1 = posted. */
+static int equip_sound(Ctx *c, uint32_t kind, uint32_t before) {
+    static uint64_t nm;
+    if (!nm) nm = hhs_guest_copy("button_decide_EquipmentMenu_Impl");
+    const uint64_t pe = pause_emitter();
+    if (!nm || !pe) return 0;
+    uint64_t sp0; const uint64_t buf = hhs_scratch(c, &sp0, 0x40);
+    if (!buf) { hhs_scratch_end(c, sp0); return 0; }
+    hhs_store32(pe + 0x180, kind); hhs_store32(pe + 0x184, before);
+    const uint64_t x8 = c->x[8];
+    c->x[8] = buf;
+    const uint8_t f0 = hhs_u8(pe + 0x18);
+    if (f0 & 2) hhs_store8(pe + 0x18, (uint8_t)(f0 & ~2));
+    hhs_call_at5(c, HHS_M(SOUND_POST), pe, nm, 0, 0, 0);
+    if (f0 & 2) hhs_store8(pe + 0x18, (uint8_t)(hhs_u8(pe + 0x18) | 2));
+    c->x[8] = x8;
+    hhs_scratch_end(c, sp0);
+    return 1;
+}
 static int first_of(int m) { return m < 0 ? QBS_CH_EQUIP : qbs_first_choice(m == rec_cur, rec_worn); }
 static int open_ok(void) { return input.phase == QBS_OPEN && sc_fresh && sc_opens == input.opens; }
 static void mark_sync(void) {
@@ -153,6 +188,7 @@ static void mark_sync(void) {
         if (cur_item < 0) continue;
         int nm, nc; qbs_a_step(mk_item, mk_choice, cur_item, first_of(cur_item), &nm, &nc);
         mk_item = nm; mk_choice = nc; sp_a_open = op; sp_asg = 1;
+        { int k, b; if (qbs_step_sound(nm, nc, &k, &b)) { sp_snd = 1; sp_snd_kind = k; sp_snd_before = b; } }
     }
 }
 static const uint32_t BL_S[3][3][3] = {   /* [look: 0 normal, 1 light brown, 2 blue][vec3][word], the tile's three colour vectors */
@@ -289,6 +325,11 @@ int qbs_grid_update(Ctx *c) {
         if (ck >= 0) { uint64_t root = 0; const uint64_t tile = fresh_tile(c, screen, ck, &root); if (tile && tile == sp_tile[ck]) hhs_call(c, TILE_ASSIGN_PLAY, tile, 0); }
     }
     bl_tick(c, screen);
+    if (sp_snd) {   /* an A press: that pair's own Equipment sound for the step it marks */
+        sp_snd = 0;
+        const int ok = equip_sound(c, (uint32_t)sp_snd_kind, (uint32_t)sp_snd_before);
+        static int al; if (al++ < 12) { char b[100]; snprintf(b, sizeof b, "A sound: kind %d before %d %s", sp_snd_kind, sp_snd_before, ok ? "posted" : "NOT posted (no pause screen emitter)"); qlog("[quicker-boots-swap] %s", b); }
+    }
     return 1;
 }
 void qbs_close_state(Ctx *c) {
@@ -326,7 +367,21 @@ static void poll_stop(const char *why, int flag, uint64_t ms) {
     qlog("[quicker-boots-swap] %s", b);
     poll_on = 0; input.tap_req = 0;
 }
+/* Read-only diagnostic for the boots sound kinds (not proven statically): while the pause screen is open, the pause emitter's u32 [E+0x180] / [E+0x184] are
+   logged when they change (the game writes them when the Equipment screen plays a sound), first 30 changes; checked every 8th frame, and not at all once capped. */
+static void sound_diag(void) {
+    static uint32_t frame, last_k = ~0u, last_b = ~0u, n;
+    if (n >= 30 || (++frame & 7)) return;
+    const uint64_t pe = pause_emitter();
+    if (!pe) return;
+    const uint32_t k = hhs_u32(pe + 0x180), b = hhs_u32(pe + 0x184);
+    if (k == last_k && b == last_b) return;
+    last_k = k; last_b = b; n++;
+    char t[80]; snprintf(t, sizeof t, "kind %u before %u (change %u of 30)", k, b, n);
+    hos_log("[quicker-boots-swap] pause emitter sound properties: %s", t);
+}
 void qbs_input_update(Ctx *c) {
+    sound_diag();
     const uint64_t ctl = c->x[0];
     const uint32_t prev = plausible(ctl) ? hhs_u32(ctl + 0x114) : 0;
     f_8038a220(c);
@@ -461,7 +516,7 @@ void qbs_array(Ctx *c) {
     if (lr == RA(0x33CA170)) InterlockedExchange(&icon_idx1, plausible(c->x[20]) ? (LONG)hhs_u32(c->x[20]) + 1 : 0);
     if (mine()) {
         c->x[1] = 1;
-        if (lr == RA(0x33C8C94)) { boots_screen = c->x[19]; memset(sp_tile, 0, sizeof sp_tile); sp_tile_scr = 0; sp_close_a = 0; sp_asg = 0; }
+        if (lr == RA(0x33C8C94)) { boots_screen = c->x[19]; memset(sp_tile, 0, sizeof sp_tile); sp_tile_scr = 0; sp_close_a = 0; sp_asg = 0; sp_snd = 0; }
     }
     else if (lr == RA(0x33C8C94)) boots_screen = 0;
     f_80a8f690(c);
@@ -613,6 +668,24 @@ int qbs_name(Ctx *c) {
 }
 
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */
+/* The close's sound. The close function (the caller at 0x33C9AB4) plays the double pop only when its local [x29 + 0x1c] differs from the R item it read
+   (w20), else the plain close: as in Hyrule Masquerade QT, the local is set equal in every case that must not double-pop. A pair's own sound replaces the
+   close sound: it is posted on the Equipment screen's emitter and the drawer's own emitter sleeps until the next open (woken in qbs_shortcut_open). */
+static void close_plain(Ctx *c, const char *why) {
+    if (c->x[30] == RA(0x33C9AB8) && plausible(c->x[29])) hhs_store32(c->x[29] + 0x1c, (uint32_t)c->x[20]);
+    qlog("[quicker-boots-swap] close sound: plain (%s)", why);
+}
+static void close_sound(Ctx *c, uint64_t screen, int kind, int before) {
+    if (!equip_sound(c, (uint32_t)kind, (uint32_t)before)) { qlog("[quicker-boots-swap] close sound: the Equipment sound could not be posted, the game's own%s", ""); return; }
+    if (c->x[30] == RA(0x33C9AB8) && plausible(c->x[29])) hhs_store32(c->x[29] + 0x1c, (uint32_t)c->x[20]);   /* no double pop: the Equipment sound was played */
+    const uint64_t dl = hhs_u64(screen + 0x18), de = plausible(dl) ? hhs_u64(dl + 0x198) : 0, dd = plausible(de) ? hhs_u64(de + 8) : 0;
+    if (plausible(dd)) {
+        const uint8_t f = hhs_u8(dd + 0x18);
+        if (!(f & 2)) { hhs_store8(dd + 0x18, (uint8_t)(f | 2)); drawer_slept = dd; }
+    }
+    char b[60]; snprintf(b, sizeof b, "kind %d before %d", kind, before);
+    qlog("[quicker-boots-swap] close sound: the Equipment sound (%s)", b);
+}
 void qbs_assign(Ctx *c) {
     const uint64_t screen = c->x[19], lr = c->x[30], pouch = c->x[0];
     if (!boots_screen || screen != boots_screen) {
@@ -635,11 +708,15 @@ void qbs_assign(Ctx *c) {
         char b[160]; snprintf(b, sizeof b, "close: selection tile %d of %d -> pair %d (caption pair %d), mark %d choice %d", sel, (int)tile_count, bk, cap, mk, mkc);
         qlog("[quicker-boots-swap] %s", b);
     }
-    if (!ok) { qlog("[quicker-boots-swap] closed, nothing changed%s", ""); return; }
-    if (!bk || !plausible(pouch)) { qlog("[quicker-boots-swap] close: the pair under the cursor is unreadable, nothing changed%s", ""); return; }
+    if (!ok) { qlog("[quicker-boots-swap] closed, nothing changed%s", ""); close_plain(c, "cancelled"); return; }
+    if (!bk || !plausible(pouch)) { qlog("[quicker-boots-swap] close: the pair under the cursor is unreadable, nothing changed%s", ""); close_plain(c, "unreadable"); return; }
     const int rc = qbs_release_final((int)ok, mk, mkc, bk, cur, worn);
     qbs_release_result(rc, bk, cur, worn, &fin_pair, &fin_worn);
-    if (rc == QBS_REL_NOTHING) { qlog("[quicker-boots-swap] release on the worn pair: nothing changed%s", ""); return; }
+    int snd_kind = 0, snd_before = 0;
+    const int a_done = sp_close_a && mk >= 0 && mk == bk;   /* this open's A mark is the pair released on: the A press already sounded */
+    const int snd = qbs_release_sound(rc, bk, cur, a_done, &snd_kind, &snd_before) == QBS_RS_SOUND;
+    if (qbs_slot_changed(cur, worn, fin_pair, fin_worn)) hop_pending_ns = hos_now_ns();   /* the HUD slot bounce (qbs_head_using) */
+    if (rc == QBS_REL_NOTHING) { qlog("[quicker-boots-swap] release on the worn pair: nothing changed%s", ""); close_plain(c, "no change"); return; }
     boots_snap(c, "before equip");
     const int steps = qbs_release_steps(rc);
     int flag1, rec1; char nm1[48];
@@ -674,6 +751,7 @@ void qbs_assign(Ctx *c) {
         poll_on = 1; poll_t0 = (uint64_t)hos_now_ns() / 1000000u; poll_rt0 = input.rtaps; poll_low = 0; poll_cd = QBS_POLL_EVERY; poll_age = age_latch;
     }
     boots_snap(c, "after equip");
+    if (snd) close_sound(c, screen, snd_kind, snd_before); else close_plain(c, "the A press sounded");
     char b[200]; snprintf(b, sizeof b, "release: outcome %d, pair %d worn %d wanted, read back flag %d record %s%s", rc, bk, want_worn, flag1, nm1[0] ? nm1 : "none", input.tap_req ? ", replaying the Down tap" : "");
     qlog("[quicker-boots-swap] %s", b);
 }
@@ -861,5 +939,38 @@ void qbs_shortcut_open(Ctx *c) {
     if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
     sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
     InterlockedExchange(&other_open, mine() ? 0 : 1);   /* a Quick Select that is not ours is open: D-pad Down is the game's */
+    if (drawer_slept) {   /* the drawer's emitter was put to sleep at the last close: awake again, only if the bit is still set (it is ours) */
+        if (plausible(drawer_slept)) { const uint8_t f = hhs_u8(drawer_slept + 0x18); if (f & 2) hhs_store8(drawer_slept + 0x18, (uint8_t)(f & ~2)); }
+        drawer_slept = 0;
+    }
     sp_fresh = 0;   /* a layout counts only once this open's sort_panes call has passed it */
+}
+
+/* The HUD slot bounce (ported from Hyrule Masquerade QT 1.3). A release that changed what the D-pad Down slot shows leaves a pending hop. The HUD guide's
+   update (0x2D4970, x0 = the guide G) calls SetUsing(boots part [G+0x70], using [G+0x178], animate) at 0x2D4B3C: the first such call after the release is
+   passed animate = 0 (the slot changes without its bounce), and the bounce is made 150 ms later from the entry hook of the same update (never from a stored
+   pointer: x0 must be G again). The timing decisions are qbs_hop_hold / qbs_hop_step. */
+void qbs_head_using(Ctx *c) {
+    if (hop_pending_ns) {
+        const uint64_t g = c->x[19];
+        const int64_t now = hos_now_ns();
+        if (qbs_hop_hold(hop_pending_ns, now, plausible(g) && hhs_u64(g + 0x70) == c->x[0])) {
+            c->x[2] = 0;
+            hop_g = g; hop_due_ns = now + QBS_HOP_DELAY_NS; hop_pending_ns = 0;
+            qlog("[quicker-boots-swap] bounce: the slot changes without its animation, the bounce follows%s", "");
+        } else if (now - hop_pending_ns > QBS_HOP_HOLD_NS) hop_pending_ns = 0;   /* too old: dropped */
+    }
+    a64_lookup(0x833dacf0ULL)(c);
+}
+void qbs_head_update(Ctx *c) {
+    if (!hop_due_ns) return;   /* most frames: this one comparison */
+    const int64_t now = hos_now_ns();
+    const int st = qbs_hop_step(hop_due_ns, now, c->x[0] == hop_g);
+    if (st == QBS_HOP_WAIT) return;
+    hop_due_ns = 0;
+    if (st != QBS_HOP_FIRE) { qlog("[quicker-boots-swap] bounce: dropped (the HUD guide did not come back)%s", ""); return; }
+    const uint64_t g = hop_g, part = plausible(g) ? hhs_u64(g + 0x70) : 0;
+    if (!plausible(part)) return;
+    hhs_call_at5(c, HHS_M(SET_USING), part, hhs_u8(g + 0x178), 1, 0, 0);
+    qlog("[quicker-boots-swap] bounce: done%s", "");
 }
