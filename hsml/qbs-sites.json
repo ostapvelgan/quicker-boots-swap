@@ -1,6 +1,6 @@
 {
   "mod": "Quicker Boots Swap",
-  "about": "Quicker Boots Swap 1.0 (HSML edition): one site, the controller update call, taken from Hyrule Masquerade (b22cceb). `at` is checked as `bl target` in main (build E0F3CCFA).",
+  "about": "Quicker Boots Swap 1.0 (HSML edition): the drawer sites taken from Hyrule Masquerade (b22cceb), without its tile and name sites. `at` is checked as `bl target` in main (build E0F3CCFA).",
   "sites": [
     {
       "id": "input",
@@ -8,6 +8,131 @@
       "at": "0x36A1D4",
       "target": "0x36A220",
       "host": "qbs_input_update"
+    },
+    {
+      "id": "ui",
+      "kind": "call",
+      "at": "0x340A4B4",
+      "target": "0x338B4C0",
+      "host": "qbs_ui"
+    },
+    {
+      "id": "container",
+      "kind": "call",
+      "at": "0xA6E150",
+      "target": "0xA6F730",
+      "host": "qbs_container"
+    },
+    {
+      "id": "sort_read",
+      "kind": "call",
+      "at": "0xA6E174",
+      "target": "0x20FD90",
+      "host": "qbs_sort"
+    },
+    {
+      "id": "entry",
+      "kind": "call",
+      "at": "0xA6E1B8",
+      "target": "0xA6EF20",
+      "host": "qbs_entry"
+    },
+    {
+      "id": "filter",
+      "kind": "call",
+      "at": "0xA6E1E4",
+      "target": "0x596AF0",
+      "host": "qbs_filter"
+    },
+    {
+      "id": "build",
+      "kind": "call",
+      "at": "0x32FF000",
+      "target": "0xA6E0D0",
+      "host": "qbs_build"
+    },
+    {
+      "id": "open_check",
+      "kind": "entry",
+      "function": "0x32FEFA0",
+      "host": "qbs_open_check",
+      "replace": true
+    },
+    {
+      "id": "array1",
+      "kind": "call",
+      "at": "0x33C8C90",
+      "target": "0xA6F690",
+      "host": "qbs_array"
+    },
+    {
+      "id": "array2",
+      "kind": "call",
+      "at": "0x33C8F88",
+      "target": "0xA6F690",
+      "host": "qbs_array"
+    },
+    {
+      "id": "array3",
+      "kind": "call",
+      "at": "0x33C9EB8",
+      "target": "0xA6F690",
+      "host": "qbs_array"
+    },
+    {
+      "id": "array4",
+      "kind": "call",
+      "at": "0x33CA16C",
+      "target": "0xA6F690",
+      "host": "qbs_array"
+    },
+    {
+      "id": "open_assign",
+      "kind": "call",
+      "at": "0x33C8ED4",
+      "target": "0x1211C00",
+      "host": "qbs_assign"
+    },
+    {
+      "id": "close_assign",
+      "kind": "call",
+      "at": "0x33C9AB4",
+      "target": "0x1211C00",
+      "host": "qbs_assign"
+    },
+    {
+      "id": "slot_icon",
+      "kind": "call",
+      "at": "0x33CA28C",
+      "target": "0xA75EF0",
+      "host": "qbs_icon"
+    },
+    {
+      "id": "select_none",
+      "kind": "call",
+      "at": "0x33C8D18",
+      "target": "0x3774350",
+      "host": "qbs_select"
+    },
+    {
+      "id": "select_miss",
+      "kind": "call",
+      "at": "0x33C8EB8",
+      "target": "0x3774350",
+      "host": "qbs_select"
+    },
+    {
+      "id": "select_found",
+      "kind": "call",
+      "at": "0x33C8F08",
+      "target": "0x3774350",
+      "host": "qbs_select"
+    },
+    {
+      "id": "shortcut_open",
+      "kind": "entry",
+      "function": "0x33F9500",
+      "host": "qbs_shortcut_open"
     }
   ]
 }

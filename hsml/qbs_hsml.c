@@ -1,21 +1,363 @@
-/* Quicker Boots Swap 1.0 - HSML edition (Longshot / Hookshot / Triforce). MIT, see LICENSE and NOTICE.md. Based on Hyrule Masquerade
- * by PixelSage (b22cceb); not part of the Hyrule HUD Suite.
- *
- * PLANNED behaviour (work in progress; this skeleton only hooks the controller update and logs one line): hold D-pad Down for
- * 200 ms or more as adult Link and a boots drawer opens, Iron then Hover boots. Release carries out the choice; A marks Equip or
- * Unequip, B cancels, Y does nothing. A tap of D-pad Down stays the game's own.
- *
- * Game build: the runtime's HsmlInit refuses to start when a hooked function is not in this build of the game (build e0f3ccfa):
- * it logs once ("not started: ...") and installs nothing, as it does for Masquerade. The mod itself has nothing to add. */
+/* Quicker Boots Swap 1.0 (HSML edition): hold D-pad Down opens the game's equipment drawer with the boots pairs; releasing on the other pair wears it.
+   The hooks and the way the drawer is borrowed are taken from Hyrule Masquerade (PixelSage, MIT) at b22cceb (its mask drawer), with the list
+   filter, open check and assignment turned to the two boots pairs. Names are prefixed qbs_. Log lines start with [quicker-boots-swap].
+   A hook acts only while the open drawer is ours (boots_mode); every other drawer (R, Masquerade's, Sync's) goes straight to the game's own call. */
 #include "hhs.h"
 #include "qbs_input.h"
 #include <stdio.h>
+#include <string.h>
 
-void f_8038a220(Ctx *c);   /* the controller update (main+0x36A220) */
+void f_8038a220(Ctx *c);   /* the controller update */
+void f_833ab4c0(Ctx *c);   /* the UI manager update's callee */
+void f_80a8f730(Ctx *c);   /* the list builder's container getter */
+void f_80a8ef20(Ctx *c);   /* the entry getter */
+void f_805b6af0(Ctx *c);   /* the list filter */
+void f_80a8f690(Ctx *c);   /* the screen's array getter */
+void f_81231c00(Ctx *c);   /* the shortcut assignment */
+void f_80a95ef0(Ctx *c);   /* the slot setup (icon) */
+void f_8022fd90(Ctx *c);   /* GameData GetBool (the sort setting) */
+void f_83794350(Ctx *c);   /* the slide's set-selection */
+void f_8331efa0(Ctx *c);   /* the Quick Select open check */
+void f_80a8e0d0(Ctx *c);   /* the list builder (kind) */
 
-/* the one site: the controller update's call at main+0x36A1D4; passes straight through */
+#define RA(off) (HHS_MAIN + (uint64_t)(off))
+enum {
+    OWNED_COUNT = 0x5963E0, EQUIP_NAME = 0xA7ACD0, EQUIP_EVENT = 0x33AC230, ICON_REQUEST = 0xA73920, EQUIP_ARRAY = 0xA6F790,
+    SET_VISIBLE = 0x20AEA0, READ_EQUIPPED = 0xA7A860, MASK_VISIBLE = 0x2D04A0, GAME_DATA_CELL = 0x4C7E180, POUCH_STRUCT = 0x3BC0,
+    POUCH_CELL = 0x4C7E0D0, SET_FRAME = 0x2D2D90, OPEN_SETTER = 0x834960, GRID_FIND_PANE = 0x43E1E0, PANE_SET_TEXT = 0x439520,
+    TEXT_FROM_LABEL = 0xA6B060, TEXT_MANAGER_CELL = 0x4E982E0, TEXT_INIT = 0xA66F70
+};
+#define TILE_PATTERN 0x58   /* a tile's icon pattern animation */
+#define HOLD_NS 200000000ULL
+
+static QbsInput input = { 0 };
+static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged;
+static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_applied, hid_outer, restore_req;
+static uint8_t tile_pair[8];
+static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, g_ready;
+static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adult_HoverBoot" };
+
+static int plausible(uint64_t p) { return p >= 0x10000 && !(p & 7); }
+static void qlog(const char *fmt, const char *s) {   /* capped; host strings only through %s */
+    if (InterlockedIncrement(&logs) > 80) return;
+    hos_log(fmt, s);
+}
+static int guest_str_is(uint64_t str, const char *n) {
+    int i = 0;
+    for (; n[i]; i++) if ((char)hhs_u8(str + i) != n[i]) return 0;
+    return !hhs_u8(str + i);
+}
+static int boots_name(uint64_t str) {   /* 1 Iron, 2 Hover, 0 anything else */
+    if (str < 0x10000) return 0;
+    if (guest_str_is(str, boots_lit[1])) return 1;
+    if (guest_str_is(str, boots_lit[2])) return 2;
+    return 0;
+}
+static void gname(uint64_t p, char *o) {
+    int i = 0;
+    if (p >= 0x10000) for (; i < 47; i++) {
+        const uint8_t ch = hhs_u8(p + i);
+        if (!ch) break;
+        o[i] = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' ? (char)ch : '?';
+    }
+    o[i] = 0;
+}
+/* a game string object {char *, capacity, chars} at guest address o (0x50 bytes) */
+static uint64_t str_obj(uint64_t o, const char *s, const char *suffix) {
+    char t[64]; snprintf(t, sizeof t, "%s%s", s, suffix ? suffix : "");
+    hhs_store64(o, o + 0x0c); hhs_store32(o + 8, 0x40);
+    for (size_t i = 0; i <= strlen(t) && i < 0x40; i++) hhs_store8(o + 0x0c + i, (uint8_t)t[i]);
+    hhs_store8(o + 0x0c + 0x3f, 0);
+    return o;
+}
+static void ensure_init(void) {   /* guest strings, made once, on first use */
+    if (g_ready) return;
+    uint8_t zero[256]; memset(zero, 0, sizeof zero);
+    pr_buf = hhs_guest_bytes(zero, sizeof zero);
+    pr_icon_pane = hhs_guest_copy("Pa_Guide_00/T_Icon_00");
+    pr_guide1_pane = hhs_guest_copy("Pa_Guide_01");
+    pr_file = hhs_guest_copy("LayoutMsg/ShortCut_01");
+    pr_lbl_icon = hhs_guest_copy("Pa_Guide_00-T_Icon_00");
+    g_ready = 1;
+}
+static int mine(void) { return boots_mode != 0; }
+
+/* the worn state, read only: the place-10 visible flag and the 0x6AA85AB3 record's pair (0 none, 1 Iron, 2 Hover), -1 unreadable */
+static void boots_read(Ctx *c, int *flag, int *rec, char *nm) {
+    const uint64_t pc = hhs_u64(HHS_M(POUCH_CELL)), pouch = plausible(pc) ? hhs_u64(pc) : 0;
+    const uint64_t cell = hhs_u64(HHS_M(GAME_DATA_CELL)), gd = plausible(cell) ? hhs_u64(cell) : 0;
+    *flag = -1; *rec = -1; nm[0] = 0;
+    if (!plausible(pouch) || !plausible(gd)) return;
+    uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0x40);
+    if (s) {
+        hhs_store64(s, 0);
+        const int ok = (int)(hhs_call5(c, READ_EQUIPPED, gd, s, pouch + POUCH_STRUCT, 0x6AA85AB3u, 0) & 1);
+        if (ok) { gname(hhs_u64(s), nm); *rec = boots_name(hhs_u64(s)); }
+        *flag = (int)(hhs_call(c, MASK_VISIBLE, pouch, 10) & 1);
+    }
+    hhs_scratch_end(c, sp0);
+}
+static int current_pair(Ctx *c) { int f, r; char nm[48]; boots_read(c, &f, &r, nm); return r > 0 ? r : 0; }
+static void boots_snap(Ctx *c, const char *tag) {
+    int f, r; char nm[48], b[160];
+    boots_read(c, &f, &r, nm);
+    snprintf(b, sizeof b, "%s: worn_flag=%d record=%s", tag, f, nm[0] ? nm : "none");
+    qlog("[quicker-boots-swap] %s", b);
+}
+
+/* pairs the pouch holds, bit 0 Iron, bit 1 Hover; the pouch as Masquerade reads it */
+static void refresh_owned(Ctx *c) {
+    const uint64_t pc = hhs_u64(HHS_M(POUCH_CELL)), pouch = plausible(pc) ? hhs_u64(pc) : 0;
+    if (!plausible(pouch)) return;
+    uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0x100);
+    if (s) {
+        LONG b = 0;
+        for (int k = 1; k <= 2; k++)
+            if ((int32_t)(uint32_t)hhs_call5(c, OWNED_COUNT, pouch, str_obj(s + 0x50 * (k - 1), boots_lit[k], 0), 1, 0, 0) >= 1) b |= 1 << (k - 1);
+        InterlockedExchange(&owned_bits, b);
+    }
+    hhs_scratch_end(c, sp0);
+}
+
+/* ---- input ---------------------------------------------------------------------------------------------------------------- */
+static volatile LONG snap_req, before_flag = -2, before_rec = -2;
 void qbs_input_update(Ctx *c) {
-    static int said;
+    const uint64_t ctl = c->x[0];
+    const uint32_t prev = plausible(ctl) ? hhs_u32(ctl + 0x114) : 0;
     f_8038a220(c);
-    if (!said) { said = 1; hos_log("[quicker-boots-swap] ready"); }
+    if (!plausible(ctl)) return;
+    if (hhs_u8(ctl + 0x139) & 1) return;   /* the update's early exit: nothing was read this frame */
+    if (input.phase != QBS_IDLE && dn_ctl && ctl != dn_ctl) return;   /* another controller: untouched */
+    const uint32_t held = hhs_u32(ctl + 0x114);
+    if (qbs_down_not_new(&input, held, prev)) return;
+    dn_ctl = ctl;
+    const QbsInput was = input;
+    const int gate = qbs_open_gate(1, (int)gate_open, (uint32_t)owned_bits) && !(held & (QBS_R | QBS_UP));   /* age: assumed adult (not read, see the report) */
+    const uint32_t out = qbs_input_step(&input, held, (uint64_t)hos_now_ns(), HOLD_NS, gate);
+    if (out != held) {
+        hhs_store32(ctl + 0x114, out);
+        hhs_store32(ctl + 0x08, out & ~prev);
+        hhs_store32(ctl + 0x0C, prev & ~out);
+        hhs_store32(ctl + 0x10, hhs_u32(ctl + 0x10) & ~(held & ~out));
+    }
+    if (input.opens != was.opens) qlog("[quicker-boots-swap] D-pad Down held: opening the boots drawer%s", "");
+    if (input.cancels != was.cancels) qlog("[quicker-boots-swap] B: boots drawer cancelled%s", "");
+    if (input.taps != was.taps) { qlog("[quicker-boots-swap] D-pad Down tap replayed to the game%s", ""); InterlockedExchange(&snap_req, 10); }
+}
+
+/* ---- the gameplay gate and the per-frame part ------------------------------------------------------------------------------ */
+static void prompt_tick(Ctx *c);
+void qbs_ui(Ctx *c) {
+    const uint64_t screens = hhs_screens();
+    const LONG g = screens && hhs_hud_visible(c, screens) ? 1 : 0;
+    static LONG was, frames;
+    InterlockedExchange(&gate_open, g);
+    f_833ab4c0(c);
+    if (g && (!was || ++frames >= 30) && input.phase == QBS_IDLE) { frames = 0; refresh_owned(c); }
+    was = g;
+    if (!g) return;
+    /* child-tap measurement: read only, its own cap of 6 */
+    if (input.phase == QBS_PENDING && before_flag == -2) {
+        int f, r; char nm[48]; boots_read(c, &f, &r, nm);
+        InterlockedExchange(&before_flag, f); InterlockedExchange(&before_rec, r);
+    } else if (input.phase == QBS_IDLE && !snap_req) before_flag = -2;
+    if (snap_req && --snap_req == 0) {
+        if (InterlockedIncrement(&tap_logs) <= 6) {
+            int f, r; char nm[48], b[200]; boots_read(c, &f, &r, nm);
+            snprintf(b, sizeof b, "tap measured: worn_flag %d -> %d, record %d -> %d (1 Iron, 2 Hover, 0 none, -1 unreadable)", (int)before_flag, f, (int)before_rec, r);
+            hos_log("[quicker-boots-swap] %s", b);
+        }
+        before_flag = -2;
+    }
+    prompt_tick(c);
+}
+
+/* ---- the list builder in boots mode ---------------------------------------------------------------------------------------- */
+void qbs_container(Ctx *c) {
+    InterlockedExchange(&boots_mode, input.phase == QBS_OPEN || input.phase == QBS_CANCELLED);
+    InterlockedExchange(&tile_count, 0); InterlockedExchange(&icon_idx1, 0);
+    memset(tile_pair, 0, sizeof tile_pair);
+    if (!mine()) { sc_fresh = 0; f_80a8f730(c); return; }
+    sc_fresh = 0;   /* only an open method after this list build proves a layout */
+    const uint64_t a[8] = { c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5], c->x[6], c->x[7] };
+    f_80a8f730(c);
+    c->x[0] = hhs_call8(c, EQUIP_ARRAY, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
+}
+void qbs_entry(Ctx *c) { if (mine()) c->x[1] = 1; f_80a8ef20(c); }
+void qbs_sort(Ctx *c) {
+    if (mine()) { c->x[0] = 0; return; }   /* By Type */
+    f_8022fd90(c);
+}
+void qbs_build(Ctx *c) { InterlockedExchange(&build_kind, (LONG)(uint32_t)c->x[1]); f_80a8e0d0(c); }
+void qbs_filter(Ctx *c) {
+    if (!mine()) { f_805b6af0(c); return; }
+    const uint64_t obj = c->x[1], str = plausible(obj) ? hhs_u64(obj) : 0;
+    const int bk = boots_name(str);
+    int listed = 0;
+    if (bk) {
+        const int cnt = (int32_t)(uint32_t)hhs_call5(c, OWNED_COUNT, c->x[0], obj, 1, 0, 0);
+        listed = cnt >= 1;
+        if (listed) {   /* the game's own call and pointer: the owned bits learn from it, and the tile is recorded in call order */
+            InterlockedExchange(&owned_bits, owned_bits | (1 << (bk - 1)));
+            if (tile_count < 8) { tile_pair[tile_count] = (uint8_t)bk; InterlockedIncrement(&tile_count); }
+        }
+    }
+    c->x[0] = (uint64_t)listed;
+}
+int qbs_open_check(Ctx *c) {
+    const uint64_t obj = c->x[0];
+    f_8331efa0(c);
+    if (mine() && (uint32_t)build_kind <= 2 && plausible(obj)) {   /* one pair listed opens too */
+        const uint64_t pc = hhs_u64(HHS_M(POUCH_CELL)), b = plausible(pc) ? hhs_u64(pc) : 0;
+        const uint32_t n = plausible(b) ? hhs_u32(b + 0x498) : 0xFFFF;
+        if (n == 1) hhs_call(c, OPEN_SETTER, obj + 0x30, 1);
+        else if (n == 0 && InterlockedExchange(&fail_logged, 1) == 0) hos_log("[quicker-boots-swap] open check: no pair listed, the game's own result stands%s", "");
+    }
+    return 1;
+}
+void qbs_array(Ctx *c) {
+    const uint64_t lr = c->x[30];
+    if (lr == RA(0x33CA170)) InterlockedExchange(&icon_idx1, plausible(c->x[20]) ? (LONG)hhs_u32(c->x[20]) + 1 : 0);
+    if (mine()) { c->x[1] = 1; if (lr == RA(0x33C8C94)) boots_screen = c->x[19]; }
+    else if (lr == RA(0x33C8C94)) boots_screen = 0;
+    f_80a8f690(c);
+}
+
+/* ---- the tiles' icons ------------------------------------------------------------------------------------------------------- */
+void qbs_icon(Ctx *c) {
+    const uint64_t slot = c->x[0], obj = c->x[1];
+    if (!mine()) { f_80a95ef0(c); return; }
+    const uint32_t idx = icon_idx1 ? (uint32_t)icon_idx1 - 1 : 8;
+    int bk = plausible(obj) ? boots_name(hhs_u64(obj)) : 0;
+    if (!bk && idx < (uint32_t)tile_count) bk = tile_pair[idx];
+    if (!bk) { f_80a95ef0(c); return; }
+    c->x[2] = 0xffffffffULL;   /* -1: no item texture is queued for this slot by the game */
+    f_80a95ef0(c);
+    const uint64_t pat = hhs_u64(slot + TILE_PATTERN);
+    if (plausible(pat)) hhs_call_xy(c, SET_FRAME, pat, 0.0f, 0.0f);   /* a pooled tile keeps its last frame */
+    const uint64_t part = hhs_u64(slot + 0x80);
+    const uint64_t rep = plausible(part) ? hhs_u64(part + 0x30) : 0, sh = plausible(part) ? hhs_u64(part + 0x38) : 0;
+    uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0xc0);
+    if (s) {
+        if (plausible(rep)) hhs_call5(c, ICON_REQUEST, rep, str_obj(s, boots_lit[bk], 0), 1, 0, 0);
+        if (plausible(sh)) hhs_call5(c, ICON_REQUEST, sh, str_obj(s + 0x60, boots_lit[bk], "_Sh"), 1, 0, 0);
+    }
+    hhs_scratch_end(c, sp0);
+}
+void qbs_select(Ctx *c) {   /* x1 = the tile index the cursor starts on */
+    if (mine() && tile_count > 1) {
+        const int at = qbs_cursor_tile(current_pair(c), tile_pair, (int)tile_count);
+        if (at >= 0) c->x[1] = (uint64_t)at;
+    }
+    f_83794350(c);
+}
+
+/* ---- the release: the assignment ------------------------------------------------------------------------------------------- */
+void qbs_assign(Ctx *c) {
+    const uint64_t screen = c->x[19], lr = c->x[30], pouch = c->x[0];
+    if (!boots_screen || screen != boots_screen) { f_81231c00(c); return; }
+    if (lr == RA(0x33C8ED8)) { qlog("[quicker-boots-swap] blocked the open-time item assignment%s", ""); return; }   /* the game's would put an item in the R slot */
+    const uint32_t ok = input.equip_ok; input.equip_ok = 0;
+    const uint64_t str = hhs_u64(screen + 0x2b0);
+    const int bk = boots_name(str);
+    if (!ok) { qlog("[quicker-boots-swap] closed, nothing changed%s", ""); return; }
+    if (!bk || !plausible(pouch)) { qlog("[quicker-boots-swap] close: the pair under the cursor is unreadable, nothing changed%s", ""); return; }
+    const int cur = current_pair(c);
+    if (qbs_release_outcome((int)ok, bk, cur) != QBS_REL_EQUIP) { qlog("[quicker-boots-swap] release on the worn pair: nothing changed%s", ""); return; }
+    boots_snap(c, "before equip");
+    uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0x100);
+    if (s) {
+        hhs_call5(c, EQUIP_NAME, pouch, str_obj(s, boots_lit[bk], 0), 3, 0, 0);
+        hhs_call5(c, EQUIP_EVENT, pouch, str_obj(s + 0x80, boots_lit[bk], 0), 1, 0, 0);
+    }
+    hhs_scratch_end(c, sp0);
+    boots_snap(c, "after equip");
+    qlog("[quicker-boots-swap] release: wearing %s", boots_lit[bk]);
+}
+
+/* ---- the prompt: "By Type / Sort" hidden, the right stick for Select -------------------------------------------------------- */
+static uint64_t pane_box(uint64_t pane) {   /* a text pane's text box, 0 when it is none */
+    if (!plausible(pane) || (hhs_u32(pane + 0xa8) & 0x3c00000u) != 0x800000u) return 0;
+    const uint64_t a = hhs_u64(pane + 8), box = plausible(a) ? hhs_u64(a + 8) : 0;
+    return plausible(box) ? box : 0;
+}
+static uint64_t box_read(uint64_t box, uint32_t *cp, uint32_t *len) {
+    const uint64_t t = hhs_u64(box + 0xf0);
+    *len = hhs_u32(box + 0x124); *cp = 0;
+    if (t >= 0x10000) {
+        const uint32_t b0 = hhs_u8(t), b1 = hhs_u8(t + 1), b2 = hhs_u8(t + 2);
+        if (b0 < 0x80) *cp = b0; else if ((b0 & 0xF0) == 0xE0) *cp = ((b0 & 0xF) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F);
+        else if ((b0 & 0xE0) == 0xC0) *cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F);
+    }
+    return t;
+}
+static int prompt_label(Ctx *c, uint64_t pane, uint64_t s, uint64_t label) {   /* the game's own text for a label; s = 0x40 free scratch bytes */
+    const uint64_t cell = hhs_u64(HHS_M(TEXT_MANAGER_CELL)), holder = plausible(cell) ? hhs_u64(cell + 0x38) : 0, mgr = plausible(holder) ? hhs_u64(holder + 0xc8) : 0;
+    if (!plausible(mgr)) return 0;
+    hhs_store64(s, pr_file); hhs_store64(s + 8, label); hhs_store64(s + 0x10, 0);
+    hhs_call(c, TEXT_INIT, s + 0x20, 0);
+    const uint32_t rc = (uint32_t)hhs_call5(c, TEXT_FROM_LABEL, mgr, s + 0x20, s, s + 8, 0);
+    const uint64_t t = hhs_u64(s + 0x20);
+    if (rc != 0 || !hhs_u32(s + 0x28) || (t >= s && t < s + 0x40)) return 0;
+    hhs_call5(c, PANE_SET_TEXT, pane, s + 0x20, 0, 0, 0);
+    return 1;
+}
+static void prompt_restore(Ctx *c, uint64_t outer) {   /* outer: the layout the game's open method just passed in */
+    pr_written = 0;
+    uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x80);
+    if (s) {
+        const uint64_t pi = hhs_call(c, GRID_FIND_PANE, outer, pr_icon_pane), pg = hhs_call(c, GRID_FIND_PANE, outer, pr_guide1_pane);
+        const uint64_t bi = pane_box(pi);
+        uint32_t cp, len;
+        if (bi && box_read(bi, &cp, &len) == pr_buf && len == 3) {   /* still our text: the layout's own icon is put back */
+            if (!prompt_label(c, pi, s, pr_lbl_icon)) qlog("[quicker-boots-swap] prompt: the layout's own icon could not be put back%s", "");
+        }
+        if (plausible(pg)) hhs_call(c, SET_VISIBLE, pg, 1);
+        qlog("[quicker-boots-swap] prompt: the layout's own prompt is back%s", "");
+    }
+    hhs_scratch_end(c, sp);
+}
+static void prompt_apply(Ctx *c) {
+    const uint64_t screen = sc_screen, outer = plausible(screen) ? hhs_u64(screen + 0x28) : 0;
+    if (!plausible(outer)) return;
+    uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x100);
+    if (s) {
+        const uint64_t pg = hhs_call(c, GRID_FIND_PANE, outer, pr_guide1_pane), pi = hhs_call(c, GRID_FIND_PANE, outer, pr_icon_pane);
+        if (plausible(pg)) { hhs_call(c, SET_VISIBLE, pg, 0); hid_outer = outer; pr_written = 1; pr_outer = outer; }   /* the Sort prompt goes; arrows and scroll bar stay */
+        const uint64_t bi = pane_box(pi);
+        if (bi) {   /* the right stick for Select: U+E055 */
+            hhs_store8(pr_buf, 0xEE); hhs_store8(pr_buf + 1, 0x81); hhs_store8(pr_buf + 2, 0x95); hhs_store8(pr_buf + 3, 0);
+            hhs_store64(s, pr_buf); hhs_store64(s + 8, 3); hhs_store64(s + 0x10, ~0ull);
+            hhs_call5(c, PANE_SET_TEXT, pi, s, 0, 0, 0);
+            uint32_t cp, len; box_read(bi, &cp, &len);
+            if (cp != 0xE055) { qlog("[quicker-boots-swap] prompt: the Select icon did not read back, restoring%s", ""); prompt_label(c, pi, s + 0x80, pr_lbl_icon); }
+            else { pr_written = 1; pr_outer = outer; }
+        } else qlog("[quicker-boots-swap] prompt: the icon pane is not a readable text pane, nothing written%s", "");
+        if (!plausible(pg)) qlog("[quicker-boots-swap] prompt: the Sort prompt pane was not found%s", "");
+    }
+    hhs_scratch_end(c, sp);
+}
+static void prompt_tick(Ctx *c) {
+    ensure_init();
+    if (restore_req && sc_fresh && sc_screen) {   /* after a list build that is not ours, once the game's open method has passed the layout in */
+        const uint64_t outer = plausible(sc_screen) ? hhs_u64(sc_screen + 0x28) : 0;
+        restore_req = 0;
+        if (pr_written && plausible(outer) && outer == pr_outer) prompt_restore(c, outer);
+        else pr_written = 0;
+    }
+    if (input.phase == QBS_OPEN && mine() && sc_fresh && sc_screen && sc_screen == boots_screen && sc_opens == input.opens && pr_applied != input.opens) {
+        pr_applied = input.opens;
+        prompt_apply(c);
+    }
+}
+/* the shortcut screen's open method: only records which screen is live (an entry hook, the game's method runs after) */
+void qbs_shortcut_open(Ctx *c) {
+    const uint64_t screen = c->x[0];
+    if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
+    const uint64_t outer = hhs_u64(screen + 0x28);
+    sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
+    if (pr_written) {
+        if (!mine() && outer == pr_outer) restore_req = 1;
+        else if (outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */
+    }
 }

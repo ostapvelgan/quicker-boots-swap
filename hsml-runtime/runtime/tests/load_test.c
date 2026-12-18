@@ -28,14 +28,26 @@ const HhsRtMod hhs_rt_mod = {"Harness", "1", "x", hooks, 1, host_symbols, NULL};
 #include <unistd.h>
 
 #ifndef EXPECT_HOOKS
-#define EXPECT_HOOKS 1   /* (the spec: one site = 1 callee hook) */
+#define EXPECT_HOOKS 13   /* 11 callee hooks (the shared drawer sites merge by callee), the open check replaced, the shortcut open entry */
 #endif
-static int expect_hooks = EXPECT_HOOKS, expect_entry = 0, expect_callee = 1, expect_replace = 0;
+static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 11, expect_replace = 1;
 
 /* stubs for what the generated table (linked here only to read hhs_rt_mod) refers to */
 volatile LONG hhs_rt_active;
 A64Fn a64_lookup(uint64_t a) { (void)a; return NULL; }
 void qbs_input_update(Ctx *c) { (void)c; }
+void qbs_ui(Ctx *c) { (void)c; }
+void qbs_container(Ctx *c) { (void)c; }
+void qbs_sort(Ctx *c) { (void)c; }
+void qbs_entry(Ctx *c) { (void)c; }
+void qbs_filter(Ctx *c) { (void)c; }
+void qbs_build(Ctx *c) { (void)c; }
+int qbs_open_check(Ctx *c) { (void)c; return 1; }
+void qbs_array(Ctx *c) { (void)c; }
+void qbs_assign(Ctx *c) { (void)c; }
+void qbs_icon(Ctx *c) { (void)c; }
+void qbs_select(Ctx *c) { (void)c; }
+void qbs_shortcut_open(Ctx *c) { (void)c; }
 extern const HhsRtMod hhs_rt_mod;
 
 static int fails;
@@ -190,7 +202,7 @@ int main(int argc, char **argv) {
     result(v, "init succeeds with every symbol present", r == 1, logbuf);
     char detail[128]; snprintf(detail, sizeof detail, "%d Hook call(s), expected %d", hook_calls, expect_hooks);
     result(v, "exactly the expected number of hooks", hook_calls == expect_hooks && hhs_rt_mod.nhooks == expect_hooks, detail);
-    int callee = 0, replace = 0, entry = 0, other = 0;   /* kinds from the table: 12 callee hooks (18 call sites) and 2 whole-function replacements */
+    int callee = 0, replace = 0, entry = 0, other = 0;   /* kinds from the table: 11 callee hooks, 1 whole-function replacement, 1 entry hook */
     for (int i = 0; i < hhs_rt_mod.nhooks; i++) {
         if (hhs_rt_mod.hooks[i].kind == HHS_RT_CALLEE) callee++;
         else if (hhs_rt_mod.hooks[i].kind == HHS_RT_ENTRY_REPLACE) replace++;
@@ -198,7 +210,7 @@ int main(int argc, char **argv) {
         else other++;
     }
     snprintf(detail, sizeof detail, "%d callee, %d entry_replace, %d entry, %d other", callee, replace, entry, other);
-    result(v, "hook kinds: 1 callee, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
+    result(v, "hook kinds: 11 callee, 1 replace, 1 entry, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
     for (int i = 0; i < hhs_rt_mod.nhooks && i < hook_calls && i < 32; i++) {
         char nm[160]; snprintf(nm, sizeof nm, "hook %d: f_%llx (%s)", i + 1, (unsigned long long)hook_guest[i], hhs_rt_mod.hooks[i].sites);
         result(v, nm, hook_guest[i] == hhs_rt_mod.hooks[i].guest, hhs_rt_mod.hooks[i].kind == HHS_RT_CALLEE ? "callee" : "entry_replace");
