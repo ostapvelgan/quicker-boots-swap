@@ -31,7 +31,7 @@ enum {
 #define HOLD_NS 200000000ULL
 
 static QbsInput input = { 0 };
-static volatile LONG age_latch = -1;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
+static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged;
 static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_applied, hid_outer, restore_req;
 static uint8_t tile_pair[8];
@@ -133,7 +133,7 @@ void qbs_input_update(Ctx *c) {
     if (qbs_down_not_new(&input, held, prev)) return;
     dn_ctl = ctl;
     const QbsInput was = input;
-    const int gate = qbs_open_gate(qbs_age_arg((int)age_latch), (int)gate_open, (uint32_t)owned_bits) && !(held & (QBS_R | QBS_UP));   /* age: the filter's latch; adult until one was seen */
+    const int gate = qbs_open_gate(qbs_age_arg((int)age_latch), (int)gate_open, (uint32_t)owned_bits) && qbs_guard_ok(held, (int)other_open);   /* age: the filter's latch; adult until one was seen */
     const uint32_t out = qbs_input_step(&input, held, (uint64_t)hos_now_ns(), HOLD_NS, gate);
     if (out != held) {
         hhs_store32(ctl + 0x114, out);
@@ -155,6 +155,11 @@ void qbs_ui(Ctx *c) {
     InterlockedExchange(&gate_open, g);
     f_833ab4c0(c);
     if (g && (!was || ++frames >= 30) && input.phase == QBS_IDLE) { frames = 0; refresh_owned(c); }
+    if (qbs_age_rearm((int)age_latch, (int)was, (int)g) != (int)age_latch) {
+        InterlockedExchange(&age_latch, -1);
+        if (InterlockedIncrement(&rearm_logs) <= 8) hos_log("[quicker-boots-swap] gameplay gate rose: age latch re-armed (%s)", "read again at the next list build");
+    }
+    if (g && !was) InterlockedExchange(&other_open, 0);   /* a stuck flag clears when gameplay comes back */
     was = g;
     if (!g) return;
     /* child-tap measurement: read only, its own cap of 6 */
@@ -258,7 +263,10 @@ void qbs_select(Ctx *c) {   /* x1 = the tile index the cursor starts on */
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */
 void qbs_assign(Ctx *c) {
     const uint64_t screen = c->x[19], lr = c->x[30], pouch = c->x[0];
-    if (!boots_screen || screen != boots_screen) { f_81231c00(c); return; }
+    if (!boots_screen || screen != boots_screen) {
+        if (lr == RA(0x33C9AB8)) InterlockedExchange(&other_open, 0);   /* another Quick Select closed */
+        f_81231c00(c); return;
+    }
     if (lr == RA(0x33C8ED8)) { qlog("[quicker-boots-swap] blocked the open-time item assignment%s", ""); return; }   /* the game's would put an item in the R slot */
     const uint32_t ok = input.equip_ok; input.equip_ok = 0;
     const uint64_t str = hhs_u64(screen + 0x2b0);
@@ -359,6 +367,7 @@ void qbs_shortcut_open(Ctx *c) {
     if (!plausible(screen)) { sc_screen = 0; sc_fresh = 0; return; }
     const uint64_t outer = hhs_u64(screen + 0x28);
     sc_screen = screen; sc_fresh = 1; sc_opens = input.opens;
+    InterlockedExchange(&other_open, mine() ? 0 : 1);   /* a Quick Select that is not ours is open: D-pad Down is the game's */
     if (pr_written) {
         if (!mine() && outer == pr_outer) restore_req = 1;
         else if (outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */

@@ -102,6 +102,18 @@ int main(void) {
     CHECK(qbs_open_gate(qbs_age_arg(0), 1, 3) == 0, "age latch child -> gate closed (native)");
     CHECK(qbs_open_gate(qbs_age_arg(1), 1, 3) == 1, "age latch adult -> gate open");
     CHECK(qbs_open_gate(qbs_age_arg(-1), 1, 3) == 1, "age latch not seen yet -> taken as adult");
+    CHECK(qbs_age_rearm(0, 0, 1) == -1, "re-arm: child latch + gate rises -> unknown");
+    CHECK(qbs_age_rearm(1, 0, 1) == -1, "re-arm: adult latch + gate rises -> unknown");
+    CHECK(qbs_age_rearm(0, 1, 1) == 0, "re-arm: gate stays up keeps the child latch");
+    CHECK(qbs_age_rearm(1, 1, 1) == 1, "re-arm: gate stays up keeps the adult latch");
+    CHECK(qbs_age_rearm(0, 1, 0) == 0, "re-arm: gate falls keeps the latch");
+    CHECK(qbs_age_rearm(0, 0, 0) == 0, "re-arm: gate stays down keeps the latch");
+    CHECK(qbs_open_gate(qbs_age_arg(qbs_age_rearm(0, 0, 1)), 1, 3) == 1, "after time travel the adult hold opens the drawer again");
+    CHECK(qbs_guard_ok(0, 0) == 1, "guard: nothing held, no other drawer -> ours");
+    CHECK(qbs_guard_ok(QBS_R, 0) == 0, "guard: R held -> left to the game");
+    CHECK(qbs_guard_ok(QBS_UP, 0) == 0, "guard: Up held -> left to the game");
+    CHECK(qbs_guard_ok(QBS_DOWN, 1) == 0, "guard: another Quick Select open -> left to the game");
+    CHECK(qbs_guard_ok(QBS_DOWN, 0) == 1, "guard: Down alone, none open -> ours");
 
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;

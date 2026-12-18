@@ -48,3 +48,8 @@ int qbs_release_outcome(int equip_ok, int item, int cur);
 int qbs_open_gate(int adult, int gameplay, uint32_t owned);
 /* the open gate's age from the list filter's latch: 1 adult, 0 child, -1 not seen yet (taken as adult; the filter still lists nothing for a child) */
 int qbs_age_arg(int latch);
+/* The age latch after a gameplay-gate change: it re-arms to -1 (unknown, taken as adult) when the gate rises, so time travel or a loaded
+   save is re-read by the list filter on the next hold; otherwise it keeps. */
+int qbs_age_rearm(int latch, int gate_was, int gate_now);
+/* May our drawer take D-pad Down: not while R or Up is held, nor while another Quick Select (Sync's L drawer, the mask drawer) is open. */
+int qbs_guard_ok(uint32_t held, int other_open);
