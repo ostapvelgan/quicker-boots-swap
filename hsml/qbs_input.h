@@ -46,3 +46,5 @@ int qbs_release_outcome(int equip_ok, int item, int cur);
 /* May the drawer open: adult Link (1; child 0; unreadable -1), a gameplay state (the game's tap would act), at least one pair owned
    (owned bit 0 = Iron, bit 1 = Hover). Otherwise the press is the game's own. */
 int qbs_open_gate(int adult, int gameplay, uint32_t owned);
+/* the open gate's age from the list filter's latch: 1 adult, 0 child, -1 not seen yet (taken as adult; the filter still lists nothing for a child) */
+int qbs_age_arg(int latch);

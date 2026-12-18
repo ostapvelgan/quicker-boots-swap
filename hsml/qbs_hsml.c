@@ -31,6 +31,7 @@ enum {
 #define HOLD_NS 200000000ULL
 
 static QbsInput input = { 0 };
+static volatile LONG age_latch = -1;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged;
 static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_applied, hid_outer, restore_req;
 static uint8_t tile_pair[8];
@@ -132,7 +133,7 @@ void qbs_input_update(Ctx *c) {
     if (qbs_down_not_new(&input, held, prev)) return;
     dn_ctl = ctl;
     const QbsInput was = input;
-    const int gate = qbs_open_gate(1, (int)gate_open, (uint32_t)owned_bits) && !(held & (QBS_R | QBS_UP));   /* age: assumed adult (not read, see the report) */
+    const int gate = qbs_open_gate(qbs_age_arg((int)age_latch), (int)gate_open, (uint32_t)owned_bits) && !(held & (QBS_R | QBS_UP));   /* age: the filter's latch; adult until one was seen */
     const uint32_t out = qbs_input_step(&input, held, (uint64_t)hos_now_ns(), HOLD_NS, gate);
     if (out != held) {
         hhs_store32(ctl + 0x114, out);
@@ -190,11 +191,13 @@ void qbs_sort(Ctx *c) {
 }
 void qbs_build(Ctx *c) { InterlockedExchange(&build_kind, (LONG)(uint32_t)c->x[1]); f_80a8e0d0(c); }
 void qbs_filter(Ctx *c) {
+    const uint32_t child = (uint32_t)c->x[4] & 1;   /* the game gives Link's age to its filter in x4, bit 0 = child (as Sync relies on) */
+    InterlockedExchange(&age_latch, child ? 0 : 1);
     if (!mine()) { f_805b6af0(c); return; }
     const uint64_t obj = c->x[1], str = plausible(obj) ? hhs_u64(obj) : 0;
     const int bk = boots_name(str);
     int listed = 0;
-    if (bk) {
+    if (bk && !child) {   /* both pairs are adult-only: a child build lists none, so the drawer does not open */
         const int cnt = (int32_t)(uint32_t)hhs_call5(c, OWNED_COUNT, c->x[0], obj, 1, 0, 0);
         listed = cnt >= 1;
         if (listed) {   /* the game's own call and pointer: the owned bits learn from it, and the tile is recorded in call order */

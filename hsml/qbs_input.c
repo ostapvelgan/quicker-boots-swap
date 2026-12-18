@@ -84,3 +84,5 @@ int qbs_release_outcome(int equip_ok, int item, int cur) {
 int qbs_open_gate(int adult, int gameplay, uint32_t owned) {
     return adult == 1 && gameplay && (owned & 3u) != 0;
 }
+
+int qbs_age_arg(int latch) { return latch == 0 ? 0 : 1; }

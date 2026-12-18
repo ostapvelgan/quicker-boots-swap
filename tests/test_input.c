@@ -99,6 +99,9 @@ int main(void) {
     CHECK(qbs_open_gate(1, 0, 3) == 0, "gate: not gameplay (menu, event, loading) -> native");
     CHECK(qbs_open_gate(1, 1, 0) == 0, "gate: no special boots -> native");
     CHECK(qbs_open_gate(-1, 1, 3) == 0, "gate: age unreadable -> native");
+    CHECK(qbs_open_gate(qbs_age_arg(0), 1, 3) == 0, "age latch child -> gate closed (native)");
+    CHECK(qbs_open_gate(qbs_age_arg(1), 1, 3) == 1, "age latch adult -> gate open");
+    CHECK(qbs_open_gate(qbs_age_arg(-1), 1, 3) == 1, "age latch not seen yet -> taken as adult");
 
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;
