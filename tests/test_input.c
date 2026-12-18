@@ -140,6 +140,11 @@ int main(void) {
     CHECK(qbs_prompt_due(1, 1, 1, 0, 3, 3, 2) == 0, "prompt: no screen yet -> wait");
     CHECK(qbs_prompt_due(1, 0, 1, 1, 3, 3, 2) == 0, "prompt: not our drawer (R, Sync, mask) -> never");
     CHECK(qbs_prompt_due(0, 1, 1, 1, 3, 3, 2) == 0, "prompt: drawer not open (cancelled, closed) -> never");
+    CHECK(qbs_sort_restore_due(1, 0, 1, 1) == 1, "sort restore: we wrote, not our open, same layout -> restore now");
+    CHECK(qbs_sort_restore_due(1, 1, 1, 1) == 0, "sort restore: our own open -> no");
+    CHECK(qbs_sort_restore_due(0, 0, 1, 1) == 0, "sort restore: nothing written -> no");
+    CHECK(qbs_sort_restore_due(1, 0, 1, 0) == 0, "sort restore: another layout -> no");
+    CHECK(qbs_sort_restore_due(1, 0, 0, 1) == 0, "sort restore: layout not plausible -> no");
     CHECK(qbs_prompt_keep_due(1, 1, 1, 1, 1) == 1, "prompt keep: applied this open on the same layout -> read back each frame");
     CHECK(qbs_prompt_keep_due(1, 1, 1, 0, 1) == 0, "prompt keep: not applied this open -> no");
     CHECK(qbs_prompt_keep_due(1, 1, 1, 1, 0) == 0, "prompt keep: another layout -> no");

@@ -38,7 +38,7 @@ enum {
 static QbsInput input = { 0 };
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs, sort_logs, pr_kept_logs;
-static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
+static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
 static uint8_t tile_pair[8];
 static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, pr_sortwin, g_ready;
 static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adult_HoverBoot" };
@@ -253,7 +253,8 @@ static uint64_t icon_root_of(uint64_t slot) {   /* the slot's PaItemBtn_00 root,
     if (!plausible(lay)) return 0;
     icon_diag.type = hhs_u16(lay + 0x13c);
     if (icon_diag.type != 23) return 0;
-    return hhs_u64(lay + 0x100);
+    const uint64_t root = hhs_u64(lay + 0x100);
+    return plausible(root) ? root : 0;
 }
 static int style_icon(Ctx *c, uint64_t slot, int boots) {   /* the tile's icon part: boots size/offset, or the game's own 1.0 / 0; 0 when the tile is not what we expect */
     icon_diag.ok = 0; icon_diag.hid = 0;
@@ -465,6 +466,7 @@ static void prompt_apply(Ctx *c, uint64_t outer) {   /* outer: the layout the so
 static void prompt_keep(Ctx *c) {
     const uint64_t outer = sp_outer;
     if (!qbs_prompt_keep_due(input.phase == QBS_OPEN, mine(), sp_fresh != 0, pr_applied == input.opens && pr_written, plausible(outer) && outer == pr_outer)) return;
+    static unsigned keep_n; if (++keep_n % 10) return;   /* three pane lookups and a text read: every 10th frame is enough */
     uint64_t sp; const uint64_t s = hhs_scratch(c, &sp, 0x100);
     if (!s) return;
     int fixed = 0;
@@ -491,11 +493,6 @@ static void prompt_keep(Ctx *c) {
 static void prompt_tick(Ctx *c) {
     ensure_init();
     icon_keep(c);
-    if (restore_req && sp_fresh && plausible(sp_outer)) {   /* after a list build that is not ours, once the open method has passed the layout in */
-        restore_req = 0;
-        if (pr_written && sp_outer == pr_outer) prompt_restore(c, sp_outer);
-        else pr_written = 0;
-    }
     /* "this open is ours": the mode flag, a layout seen by this open's sort_panes call, and the open the game just passed (no screen-identity test: the array call's screen is another object) */
     if (qbs_prompt_due(input.phase == QBS_OPEN, mine(), sp_fresh != 0, plausible(sp_outer), (uint32_t)sp_opens, input.opens, (uint32_t)pr_applied)) {
         pr_applied = input.opens; pr_wait = 0;
@@ -511,15 +508,14 @@ static void prompt_tick(Ctx *c) {
 void qbs_sort_panes(Ctx *c) {
     const uint64_t scr = c->x[19], outer = plausible(scr) ? hhs_u64(scr + 0x28) : 0;
     sp_screen = scr; sp_outer = plausible(outer) ? outer : 0; sp_fresh = sp_outer ? 1 : 0; sp_opens = input.opens;
-    if (pr_written) {
-        if (!mine() && sp_outer == pr_outer) restore_req = 1;
-        else if (sp_outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */
-    }
+    if (pr_written && sp_outer != pr_outer) pr_written = 0;   /* another layout: the old one may be gone, nothing is called on it */
     if (InterlockedIncrement(&sort_logs) <= 3) {   /* diagnostic only: how the screens relate */
         char b[160]; snprintf(b, sizeof b, "sort_panes: mine=%d x19==sc_screen=%d x19==boots_screen=%d outer_plausible=%d", mine(), scr == sc_screen, scr == boots_screen, sp_outer != 0);
         qlog("[quicker-boots-swap] %s", b);
     }
     f_80228350(c);
+    /* synchronous restore, on the layout the game just passed: before Sync's sync_ui can record our hidden panes as original */
+    if (qbs_sort_restore_due(pr_written != 0, mine(), sp_outer != 0, sp_outer == pr_outer)) prompt_restore(c, sp_outer);
 }
 /* the shortcut screen's open method: only records which screen is live (an entry hook, the game's method runs after) */
 void qbs_shortcut_open(Ctx *c) {

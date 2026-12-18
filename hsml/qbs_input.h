@@ -52,6 +52,8 @@ int qbs_pane_restore(int we_hid, int visible_now);
 int qbs_prompt_due(int open, int mine, int fresh, int have_screen, uint32_t sc_opens, uint32_t opens, uint32_t applied);
 /* The per-frame read-back of what we wrote: only while open, ours, on the layout the apply wrote to, in this open. */
 int qbs_prompt_keep_due(int open, int mine, int fresh, int applied_this_open, int same_layout);
+/* Right after the game's sort-panes call for a drawer that is not ours: put back what we hid, now, before another drawer (Sync's L) records the panes. */
+int qbs_sort_restore_due(int written, int mine, int outer_ok, int same_layout);
 /* A pane's scale (x, y read back) that is not the wanted one: the game rewrote it, set it again. Tolerance 0.001. */
 int qbs_scale_stale(float x, float y, float want);
 /* What the release does: equip_ok = the drawer was closed by a release (0 after B); item = the pair under the cursor; cur = the slot's pair (0 = unknown). */

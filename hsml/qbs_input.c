@@ -102,6 +102,9 @@ int qbs_prompt_due(int open, int mine, int fresh, int have_screen, uint32_t sc_o
 int qbs_prompt_keep_due(int open, int mine, int fresh, int applied_this_open, int same_layout) {
     return open && mine && fresh && applied_this_open && same_layout;
 }
+int qbs_sort_restore_due(int written, int mine, int outer_ok, int same_layout) {
+    return written && !mine && outer_ok && same_layout;
+}
 int qbs_scale_stale(float x, float y, float want) {
     const float dx = x - want, dy = y - want;
     return dx > 0.001f || dx < -0.001f || dy > 0.001f || dy < -0.001f;
