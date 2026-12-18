@@ -23,9 +23,6 @@ void f_833e8f50(Ctx *c);   /* the name label refresh (x0 = the screen, x1 = the 
 void f_833e9270(Ctx *c);   /* the stock grid update */
 void f_833dce60(Ctx *c);   /* the tile state setter */
 void f_833dcf90(Ctx *c);   /* the tile Assign animation */
-void f_833c7760(Ctx *c);   /* the place 9/10 worn-flag setter (diagnostic) */
-void f_833cc230(Ctx *c);   /* the equip event (diagnostic) */
-void f_80a9acd0(Ctx *c);   /* the equip-name call (diagnostic) */
 void f_80228350(Ctx *c);   /* the sort panes setup in the shortcut screen's open method */
 
 #define RA(off) (HHS_MAIN + (uint64_t)(off))
@@ -54,7 +51,7 @@ static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adu
 
 static int plausible(uint64_t p) { return p >= 0x10000 && !(p & 7); }
 static void qlog(const char *fmt, const char *s) {   /* capped; host strings only through %s */
-    if (InterlockedIncrement(&logs) > 160) return;
+    if (InterlockedIncrement(&logs) > 80) return;
     hos_log(fmt, s);
 }
 static int guest_str_is(uint64_t str, const char *n) {
@@ -141,7 +138,6 @@ static void refresh_owned(Ctx *c) {
 }
 
 /* ---- the A mark and the tile looks (ported from Hyrule Masquerade QT at b22cceb: mark_sync, the bl_* tile colour writes, its grid/state hooks) ---- */
-static volatile LONG a_logs;
 static int mk_item = -1, mk_choice, cur_item = -1, rec_cur = -1, rec_worn;   /* the marked pair and its choice; the pair under the cursor; the worn pair and flag at open */
 static uint32_t mk_open, mk_seen, sp_close_a, sp_a_open, sp_asg, fin_open, bl_open;
 static int fin_pair, fin_worn, bl_reflog, bl_lflog, bl_flog;
@@ -157,7 +153,6 @@ static void mark_sync(void) {
         if (cur_item < 0) continue;
         int nm, nc; qbs_a_step(mk_item, mk_choice, cur_item, first_of(cur_item), &nm, &nc);
         mk_item = nm; mk_choice = nc; sp_a_open = op; sp_asg = 1;
-        if (InterlockedIncrement(&a_logs) <= 40) { char b[160]; snprintf(b, sizeof b, "A step: tile pair %d, record pair %d worn %d -> mark %d choice %d (a_presses %d)", cur_item, rec_cur, rec_worn, nm, nc, (int)input.a_presses); qlog("[quicker-boots-swap] %s", b); }
     }
 }
 static const uint32_t BL_S[3][3][3] = {   /* [look: 0 normal, 1 light brown, 2 blue][vec3][word], the tile's three colour vectors */
@@ -324,18 +319,8 @@ void qbs_tile_equip(Ctx *c) {   /* the game sets a tile's state: ours get the fr
 }
 
 /* ---- input ---------------------------------------------------------------------------------------------------------------- */
-static volatile LONG snap_req, before_flag = -2, before_rec = -2, press_logs, poll_on, poll_cd, poll_rt0, poll_age, poll_low, poll_tries, poll_logs, gate_logs, poll_want = -1;
-static uint64_t last_press_ms, poll_t0;
-/* per-controller memory of Down, so a held button logs once (the game derives more controllers from the main one) */
-static uint64_t dn_seen_ctl[4]; static uint8_t dn_seen_val[4];
-static int dn_edge(uint64_t ctl, int down) {
-    int i, free_i = -1;
-    for (i = 0; i < 4; i++) { if (dn_seen_ctl[i] == ctl) break; if (!dn_seen_ctl[i] && free_i < 0) free_i = i; }
-    if (i == 4) { if (free_i < 0) free_i = 0; i = free_i; dn_seen_ctl[i] = ctl; dn_seen_val[i] = 0; }
-    const int edge = down && !dn_seen_val[i];
-    dn_seen_val[i] = down ? 1 : 0;
-    return edge;
-}
+static volatile LONG snap_req, before_flag = -2, before_rec = -2, poll_on, poll_cd, poll_rt0, poll_age, poll_low, poll_tries, poll_logs, poll_want = -1;
+static uint64_t poll_t0;
 static void poll_stop(const char *why, int flag, uint64_t ms) {
     char b[160]; snprintf(b, sizeof b, "requested tap poll ended: %s, worn flag %d, wanted %d, %d ms after the release (the game's cooldown included), %d extra replays", why, flag, (int)poll_want, (int)ms, (int)poll_tries);
     qlog("[quicker-boots-swap] %s", b);
@@ -360,23 +345,12 @@ void qbs_input_update(Ctx *c) {
         hhs_store32(ctl + 0x0C, prev & ~out);
         hhs_store32(ctl + 0x10, hhs_u32(ctl + 0x10) & ~(held & ~out));
     }
-    {   /* the diagnostics of the toggle rate: every new Down press, the path it took and the time since the previous press (first 40) */
-        const uint64_t nowms = (uint64_t)hos_now_ns() / 1000000u;
-        const int newp = dn_edge(ctl, (held & QBS_DOWN) ? 1 : 0);
-        if (newp && InterlockedIncrement(&press_logs) <= 40) {
-            char b[200]; const uint64_t dt = last_press_ms ? nowms - last_press_ms : 0;
-            snprintf(b, sizeof b, "Down press: %d ms since the previous one, phase %d -> %d (0 idle, 1 pass = gate closed, 2 pending, 4 cancelled-open, 5 tap, 6 done, 7 settle), gate %d, tap_req %d", (int)dt, (int)was.phase, (int)input.phase, gate, (int)was.tap_req);
-            qlog("[quicker-boots-swap] %s", b);
-        }
-        if (newp) last_press_ms = nowms;
-        if (was.phase == QBS_PENDING && input.phase == QBS_TAP && InterlockedIncrement(&press_logs) <= 40) { char b[120]; snprintf(b, sizeof b, "Down released after %d ms: replaying the game's tap", (int)(nowms - last_press_ms)); qlog("[quicker-boots-swap] %s", b); }
-        if (input.rtaps != was.rtaps) {
-            InterlockedExchange(&poll_cd, QBS_POLL_EVERY);
-            char b[200]; snprintf(b, sizeof b, "requested Down tap replayed to the game (waited %d updates for the gate, %d ms after the release, %d ms after the last press)", (int)was.tap_wait, (int)(nowms - poll_t0), (int)(nowms - last_press_ms));
-            qlog("[quicker-boots-swap] %s", b);
-        }
-        if (input.giveups != was.giveups) qlog("[quicker-boots-swap] requested Down tap given up: the gameplay gate never rose%s", "");
+    if (input.rtaps != was.rtaps) {
+        InterlockedExchange(&poll_cd, QBS_POLL_EVERY);
+        char b[160]; snprintf(b, sizeof b, "requested Down tap replayed to the game (waited %d updates for the gate, %d ms after the release)", (int)was.tap_wait, (int)((uint64_t)hos_now_ns() / 1000000u - poll_t0));
+        qlog("[quicker-boots-swap] %s", b);
     }
+    if (input.giveups != was.giveups) qlog("[quicker-boots-swap] requested Down tap given up: the gameplay gate never rose%s", "");
     if (input.opens != was.opens) qlog("[quicker-boots-swap] D-pad Down held: opening the boots drawer%s", "");
     if (input.cancels != was.cancels) qlog("[quicker-boots-swap] B: boots drawer cancelled%s", "");
     if (input.taps != was.taps) { qlog("[quicker-boots-swap] D-pad Down tap replayed to the game%s", ""); InterlockedExchange(&snap_req, 10); }
@@ -395,7 +369,6 @@ void qbs_ui(Ctx *c) {
         InterlockedExchange(&age_latch, -1);
         if (InterlockedIncrement(&rearm_logs) <= 8) hos_log("[quicker-boots-swap] gameplay gate rose: age latch re-armed (%s)", "read again at the next list build");
     }
-    if (g != was && InterlockedIncrement(&gate_logs) <= 40) { char b[120]; snprintf(b, sizeof b, "gameplay gate %s at %d ms (phase %d, %d ms after the last Down press)", g ? "rose" : "fell", (int)((uint64_t)hos_now_ns() / 1000000u % 100000000u), (int)input.phase, (int)((uint64_t)hos_now_ns() / 1000000u - last_press_ms)); qlog("[quicker-boots-swap] %s", b); }
     if (g && !was) InterlockedExchange(&other_open, 0);   /* a stuck flag clears when gameplay comes back */
     was = g;
     prompt_tick(c);   /* every frame: the open drawer hides the HUD, so the gameplay gate is down while it is up */
@@ -639,35 +612,6 @@ int qbs_name(Ctx *c) {
     return 1;
 }
 
-/* ---- diagnostics: what the Equipment screen's A action calls for boots (pass-through, capped; the HUD refresh 0x33B74C0 is not a function entry in the build, so it is not hooked) ----------------------------------- */
-static volatile LONG eq_logs;
-static int eq_site(uint64_t lr) {   /* the return addresses of the A action's boots calls (place 9/10 branch of the screen's action) */
-    return lr == RA(0x33BA704) || lr == RA(0x33BA714) || lr == RA(0x33BA7BC) || lr == RA(0x33BA7CC);
-}
-static void eq_diag(Ctx *c, void (*orig)(Ctx *), const char *fn) {
-    const uint64_t lr = c->x[30];
-    if (!eq_site(lr) || eq_logs >= 40) { orig(c); return; }
-    const uint64_t x0 = c->x[0], x1 = c->x[1], x2 = c->x[2], x3 = c->x[3];
-    int f0, r0, f1, r1; char n0[48], n1[48], nm[48];
-    boots_read(c, &f0, &r0, n0);
-    c->x[0] = x0; c->x[1] = x1; c->x[2] = x2; c->x[3] = x3; c->x[30] = lr;
-    const uint64_t sp = plausible(x1) ? hhs_u64(x1) : 0;
-    gname(sp, nm);   /* a name object's first qword is its text (the shape our own calls pass); other args show as numbers */
-    orig(c);
-    const uint64_t ret = c->x[0];
-    boots_read(c, &f1, &r1, n1);
-    c->x[0] = ret; c->x[30] = lr;
-    InterlockedIncrement(&eq_logs);
-    char b[240];
-    snprintf(b, sizeof b, "eq-diag: %s lr=main+0x%llx x1=0x%llx x2=0x%llx x3=0x%llx name=%s flag %d->%d record %s->%s", fn,
-             (unsigned long long)(lr - HHS_MAIN), (unsigned long long)x1, (unsigned long long)x2, (unsigned long long)x3, nm[0] ? nm : "-", f0, f1,
-             n0[0] ? n0 : "none", n1[0] ? n1 : "none");
-    qlog("[quicker-boots-swap] %s", b);
-}
-void qbs_eq_setter(Ctx *c) { eq_diag(c, f_833c7760, "setter"); }
-void qbs_eq_event(Ctx *c) { eq_diag(c, f_833cc230, "event"); }
-void qbs_eq_name(Ctx *c) { eq_diag(c, f_80a9acd0, "name"); }
-
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */
 void qbs_assign(Ctx *c) {
     const uint64_t screen = c->x[19], lr = c->x[30], pouch = c->x[0];
@@ -704,7 +648,7 @@ void qbs_assign(Ctx *c) {
         if (s) {
             hhs_call5(c, EQUIP_NAME, pouch, str_obj(s, boots_lit[bk], 0), 3, 0, 0);
             hhs_call5(c, EQUIP_EVENT, pouch, str_obj(s + 0x80, boots_lit[bk], 0), 1, 0, 0);
-        }
+        } else qlog("[quicker-boots-swap] release: no scratch space, the select step was skipped%s", "");
         hhs_scratch_end(c, sp0);
     }
     boots_read(c, &flag1, &rec1, nm1);
@@ -717,7 +661,9 @@ void qbs_assign(Ctx *c) {
         }
         hhs_scratch_end(c, sp0);
         boots_read(c, &flag1, &rec1, nm1);
-        char sb[200]; snprintf(sb, sizeof sb, "select-only: pair %d record %s->%s, flag %d->%d", bk, rbs, nm1[0] ? nm1 : "none", fb, flag1);
+        char sb[200];
+        if (s) snprintf(sb, sizeof sb, "select-only: pair %d record %s->%s, flag %d->%d", bk, rbs, nm1[0] ? nm1 : "none", fb, flag1);
+        else snprintf(sb, sizeof sb, "select-only: no scratch space, the take-off step was skipped (pair %d, flag %d)", bk, fb);
         qlog("[quicker-boots-swap] %s", sb);
     }
     /* the wanted worn state: the game's Down tap flips only the place-10 flag, so replay it when the flag is not what the outcome wants (the guard) */

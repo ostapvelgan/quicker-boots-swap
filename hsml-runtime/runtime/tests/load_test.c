@@ -28,9 +28,9 @@ const HhsRtMod hhs_rt_mod = {"Harness", "1", "x", hooks, 1, host_symbols, NULL};
 #include <unistd.h>
 
 #ifndef EXPECT_HOOKS
-#define EXPECT_HOOKS 21   /* 17 callee hooks (incl. the four Equipment-screen diagnostics: setter, event, name; sort_panes, the tile state and the Assign animation), the grid update replaced too (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
+#define EXPECT_HOOKS 18   /* 14 callee hooks (incl. sort_panes, the tile state and the Assign animation), the grid update replaced too (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
 #endif
-static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 17, expect_replace = 3;
+static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 14, expect_replace = 3;
 
 /* stubs for what the generated table (linked here only to read hhs_rt_mod) refers to */
 volatile LONG hhs_rt_active;
@@ -53,9 +53,6 @@ int qbs_name(Ctx *c) { (void)c; return 0; }
 void qbs_tile_equip(Ctx *c) { (void)c; }
 void qbs_close_state(Ctx *c) { (void)c; }
 void qbs_close_assign(Ctx *c) { (void)c; }
-void qbs_eq_setter(Ctx *c) { (void)c; }
-void qbs_eq_event(Ctx *c) { (void)c; }
-void qbs_eq_name(Ctx *c) { (void)c; }
 int qbs_grid_update(Ctx *c) { (void)c; return 0; }
 extern const HhsRtMod hhs_rt_mod;
 
