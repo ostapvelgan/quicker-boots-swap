@@ -92,3 +92,6 @@ int qbs_age_arg(int latch) { return latch == 0 ? 0 : 1; }
 
 int qbs_age_rearm(int latch, int gate_was, int gate_now) { return (!gate_was && gate_now) ? -1 : latch; }
 int qbs_guard_ok(uint32_t held, int other_open) { return !other_open && !(held & (QBS_R | QBS_UP)); }
+
+int qbs_pane_hide(int visible_now) { return visible_now ? 1 : 0; }
+int qbs_pane_restore(int we_hid, int visible_now) { return we_hid && !visible_now; }

@@ -96,6 +96,13 @@ int main(void) {
       CHECK(qbs_release_outcome(1, qbs_release_item(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 2), t, 2, QBS_BOOTS_IRON), QBS_BOOTS_HOVER) == QBS_REL_NOTHING, "release without moving on the worn Hover: nothing");
       CHECK(qbs_release_item(5, t, 2, QBS_BOOTS_HOVER) == QBS_BOOTS_HOVER, "release item: selection out of range -> the fallback");
       CHECK(qbs_release_item(-1, t, 2, QBS_BOOTS_IRON) == QBS_BOOTS_IRON, "release item: selection unreadable (-1) -> the fallback"); }
+    /* hiding and restoring a pane we share with another drawer */
+    CHECK(qbs_pane_hide(1) == 1, "pane hide: a visible pane is hidden by us");
+    CHECK(qbs_pane_hide(0) == 0, "pane hide: an already hidden pane is not ours to put back");
+    CHECK(qbs_pane_restore(1, 0) == 1, "pane restore: we hid it and it is still hidden -> show");
+    CHECK(qbs_pane_restore(1, 1) == 0, "pane restore: we hid it but it is visible again -> leave");
+    CHECK(qbs_pane_restore(0, 0) == 0, "pane restore: another drawer hid it -> leave hidden");
+    CHECK(qbs_pane_restore(0, 1) == 0, "pane restore: we did not hide it, visible -> leave");
     /* the release outcome */
     CHECK(qbs_release_outcome(1, QBS_BOOTS_HOVER, QBS_BOOTS_IRON) == QBS_REL_EQUIP, "release on the other pair wears it");
     CHECK(qbs_release_outcome(1, QBS_BOOTS_IRON, QBS_BOOTS_IRON) == QBS_REL_NOTHING, "release on the current pair does nothing");

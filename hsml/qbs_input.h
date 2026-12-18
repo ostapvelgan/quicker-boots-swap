@@ -43,6 +43,10 @@ int qbs_cursor_tile(int cur, const uint8_t *tile, int n);
 /* The pair a release means: the tile the game's own selection is on (the slide's index, sel) when it is a listed tile, else the fallback
    (the caption's pair, which the game leaves on tile 0 at open). */
 int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback);
+/* Hiding a layout pane we do not own: hide only a pane that is visible now (visible bit 1), so "we hid it" is only ever true when we changed it. */
+int qbs_pane_hide(int visible_now);
+/* Putting it back: only a pane we hid (we_hid) and that is still hidden (visible_now 0); one another drawer hid or recorded since stays as it is. */
+int qbs_pane_restore(int we_hid, int visible_now);
 /* What the release does: equip_ok = the drawer was closed by a release (0 after B); item = the pair under the cursor; cur = the slot's pair (0 = unknown). */
 enum { QBS_REL_NOTHING = 0, QBS_REL_EQUIP };
 int qbs_release_outcome(int equip_ok, int item, int cur);

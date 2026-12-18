@@ -37,7 +37,7 @@ enum {
 static QbsInput input = { 0 };
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs;
-static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req;
+static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, restore_req, we_hid_guide, we_hid_sort;
 static uint8_t tile_pair[8];
 static uint64_t pr_buf, pr_icon_pane, pr_guide1_pane, pr_file, pr_lbl_icon, pr_sortwin, g_ready;
 static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adult_HoverBoot" };
@@ -354,9 +354,11 @@ static void prompt_restore(Ctx *c, uint64_t outer) {   /* outer: the layout the 
         if (bi && box_read(bi, &cp, &len) == pr_buf && len == 3) {   /* still our text: the layout's own icon is put back */
             if (!prompt_label(c, pi, s, pr_lbl_icon)) qlog("[quicker-boots-swap] prompt: the layout's own icon could not be put back%s", "");
         }
-        if (plausible(pg)) hhs_call(c, SET_VISIBLE, pg, 1);
+        /* only a pane WE hid and that is still hidden comes back: another drawer (Sync's L) may have hidden it since, or recorded it as original */
+        if (plausible(pg) && qbs_pane_restore(we_hid_guide != 0, (int)(hhs_u8(pg + 0xa8) & 1))) hhs_call(c, SET_VISIBLE, pg, 1);
         const uint64_t pw = hhs_call(c, GRID_FIND_PANE, outer, pr_sortwin);
-        if (plausible(pw)) hhs_call(c, SET_VISIBLE, pw, 1);
+        if (plausible(pw) && qbs_pane_restore(we_hid_sort != 0, (int)(hhs_u8(pw + 0xa8) & 1))) hhs_call(c, SET_VISIBLE, pw, 1);
+        we_hid_guide = 0; we_hid_sort = 0;
         qlog("[quicker-boots-swap] prompt: the layout's own prompt is back%s", "");
     }
     hhs_scratch_end(c, sp);
@@ -368,8 +370,13 @@ static void prompt_apply(Ctx *c) {
     if (s) {
         const uint64_t pg = hhs_call(c, GRID_FIND_PANE, outer, pr_guide1_pane), pi = hhs_call(c, GRID_FIND_PANE, outer, pr_icon_pane);
         const uint64_t pw = hhs_call(c, GRID_FIND_PANE, outer, pr_sortwin);
-        if (plausible(pg)) { hhs_call(c, SET_VISIBLE, pg, 0); hid_outer = outer; pr_written = 1; pr_outer = outer; }   /* the Sort prompt goes; arrows and scroll bar stay */
-        if (plausible(pw)) { hhs_call(c, SET_VISIBLE, pw, 0); pr_written = 1; pr_outer = outer; }   /* and the "By Type" sort-mode header */
+        we_hid_guide = 0; we_hid_sort = 0;
+        if (plausible(pg)) {   /* the Sort prompt goes; arrows and scroll bar stay. Hidden by us only if it was visible */
+            if (qbs_pane_hide(hhs_u8(pg + 0xa8) & 1)) { hhs_call(c, SET_VISIBLE, pg, 0); we_hid_guide = 1; }
+            hid_outer = outer; pr_written = 1; pr_outer = outer; }
+        if (plausible(pw)) {   /* and the "By Type" sort-mode header */
+            if (qbs_pane_hide(hhs_u8(pw + 0xa8) & 1)) { hhs_call(c, SET_VISIBLE, pw, 0); we_hid_sort = 1; }
+            pr_written = 1; pr_outer = outer; }
         uint32_t rcp = 0, rlen = 0;
         const uint64_t bi = pane_box(pi);
         if (bi) {   /* the right stick for Select: U+E055 */
