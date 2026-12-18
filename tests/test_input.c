@@ -48,10 +48,27 @@ int main(void) {
     o = step(QBS_Y, 1);            CHECK((o & QBS_Y), "a new Y press after that reaches the game");
     /* an A or Y already held when the drawer opens is hidden too */
     reset(); hold_for(200); o = step(QBS_DOWN | QBS_A | QBS_Y, 1);
-    CHECK(s.phase == QBS_OPEN && !(o & (QBS_A | QBS_Y)), "A and Y held at the open: hidden");
-    /* the cancelled drawer hides them too */
-    reset(); hold_for(201); step(QBS_DOWN | QBS_B, 1);
-    o = step(QBS_DOWN | QBS_Y | QBS_A, 1); CHECK(!(o & (QBS_Y | QBS_A)), "cancelled drawer: A and Y hidden");
+    CHECK(s.phase == QBS_OPEN && !(o & QBS_Y) && (o & QBS_A), "Y held at the open: hidden; A held at the open reaches the game");
+    CHECK(s.a_presses == 0 && !s.hide_a, "A held at the open: not a press of the drawer's, not hidden");
+    o = step(QBS_DOWN | QBS_A, 1); CHECK((o & QBS_A) && s.a_presses == 0, "A held on through the open: still the game's, no press counted");
+    o = step(QBS_DOWN, 1); CHECK(!(o & QBS_A) && s.a_presses == 0, "A released");
+    o = step(QBS_DOWN | QBS_A, 1); CHECK(!(o & QBS_A) && s.a_presses == 1 && s.hide_a, "a new A press after that: counted once, hidden");
+    o = step(QBS_DOWN | QBS_A, 1); CHECK(!(o & QBS_A) && s.a_presses == 1, "A held on: not counted again, still hidden");
+    o = step(QBS_DOWN, 1); o = step(QBS_DOWN | QBS_A, 1); CHECK(s.a_presses == 2 && !(o & QBS_A), "a second press counts");
+    /* A held when the drawer closes stays hidden until released (it was a press of the drawer's) */
+    o = step(QBS_A, 1); CHECK(!(o & QBS_A) && s.phase == QBS_IDLE, "A held through the release: hidden");
+    o = step(0, 1); o = step(QBS_A, 1); CHECK((o & QBS_A), "a new A press afterwards reaches the game");
+    /* A held at the open and kept to the close is the game's the whole time */
+    reset(); hold_for(200); step(QBS_DOWN | QBS_A, 1); o = step(0 | QBS_A, 1);
+    CHECK((o & QBS_A) && s.phase == QBS_IDLE && s.a_presses == 0, "A held at the open, drawer released: A still passes");
+    /* the Down tap the release asks for (tap_req): after a settle, the game's own Down for QBS_TAP_FRAMES frames; not a player tap */
+    reset(); hold_for(201); step(0, 1); s.tap_req = 1;
+    o = step(0, 1); CHECK(s.phase == QBS_SETTLE && s.tap_req == 0 && !(o & QBS_DOWN), "tap_req: settle first, no Down yet");
+    { int n = 0, sf = 0; for (int i = 0; i < 40 && s.phase != QBS_IDLE; i++) { o = step(0, 1); if (s.phase == QBS_SETTLE) sf++; if (o & QBS_DOWN) n++; }
+      CHECK(n == QBS_TAP_FRAMES && sf >= 1 && s.phase == QBS_IDLE && s.taps == 0, "tap_req: replayed Down for QBS_TAP_FRAMES frames, then idle, not counted as a player tap"); }
+    /* a tap_req left over from before an open is dropped by the open (never replayed inside the drawer) */
+    reset(); step(QBS_DOWN, 1); s.tap_req = 1; hold_for(205);
+    CHECK(s.phase == QBS_OPEN && s.tap_req == 0, "tap_req left pending at the open is cleared, never replayed inside the drawer");
     /* the sticks move the cursor in the drawer and never close it or change the outcome */
     reset(); hold_for(201);
     o = step(QBS_DOWN | RSTICK, 1); CHECK(s.phase == QBS_OPEN && (o & RSTICK) && (o & QBS_R), "right stick passes through in the drawer");
@@ -159,6 +176,50 @@ int main(void) {
     CHECK(qbs_scale_stale(1.0f, 1.0f, 0.5489f) == 1, "icon: the game put the scale back to 1 -> stale");
     CHECK(qbs_scale_stale(0.5489f, 1.0f, 0.5489f) == 1, "icon: one axis rewritten -> stale");
     CHECK(qbs_scale_stale(0.5495f, 0.5485f, 0.5489f) == 0, "icon: float noise inside the tolerance -> not stale");
+
+    /* the A step: the mark and the next action (Masquerade's a_step) */
+    CHECK(qbs_first_choice(1, 1) == QBS_CH_UNEQUIP, "first choice: the worn pair offers Unequip");
+    CHECK(qbs_first_choice(1, 0) == QBS_CH_EQUIP, "first choice: the slot's pair not worn offers Equip");
+    CHECK(qbs_first_choice(0, 1) == QBS_CH_EQUIP, "first choice: another pair offers Equip");
+    { int nm, nc;
+      qbs_a_step(-1, QBS_CH_EQUIP, 2, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 2 && nc == QBS_CH_EQUIP, "A on Hover (not marked): marked Equip");
+      qbs_a_step(2, QBS_CH_EQUIP, 2, QBS_CH_EQUIP, &nm, &nc);  CHECK(nm == 2 && nc == QBS_CH_UNEQUIP, "A again on Hover: Unequip");
+      qbs_a_step(2, QBS_CH_UNEQUIP, 2, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 2 && nc == QBS_CH_EQUIP, "A a third time: Equip again");
+      qbs_a_step(2, QBS_CH_UNEQUIP, 1, QBS_CH_UNEQUIP, &nm, &nc); CHECK(nm == 1 && nc == QBS_CH_UNEQUIP, "A on Iron (worn pair): the mark moves, first action Unequip");
+      qbs_a_step(2, QBS_CH_EQUIP, 1, QBS_CH_EQUIP, &nm, &nc); CHECK(nm == 1 && nc == QBS_CH_EQUIP, "A on Iron after Hover: the mark moves, Equip"); }
+    CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 2, QBS_CH_EQUIP) == QBS_CH_UNEQUIP, "label: the marked tile shows its mark's action");
+    CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 1, QBS_CH_UNEQUIP) == QBS_CH_UNEQUIP, "label: another tile shows its own first action (Unequip)");
+    CHECK(qbs_label_choice(2, QBS_CH_UNEQUIP, 1, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: another tile shows its own first action (Equip)");
+    CHECK(qbs_label_choice(-1, QBS_CH_UNEQUIP, 1, QBS_CH_EQUIP) == QBS_CH_EQUIP, "label: no mark shows the first action");
+    /* the release with a mark */
+    CHECK(qbs_release_final(1, -1, 0, 2, 1, 1) == QBS_REL_EQUIP, "release: plain, another pair -> equip it");
+    CHECK(qbs_release_final(1, -1, 0, 1, 1, 1) == QBS_REL_NOTHING, "release: plain on the slot's pair, worn -> nothing");
+    CHECK(qbs_release_final(1, -1, 0, 1, 1, 0) == QBS_REL_NOTHING, "release: plain on the slot's pair, not worn -> nothing (Equip is a mark)");
+    CHECK(qbs_release_final(0, 2, QBS_CH_EQUIP, 2, 1, 1) == QBS_REL_NOTHING, "release: B -> nothing, mark or not");
+    CHECK(qbs_release_final(1, 2, QBS_CH_EQUIP, 2, 1, 1) == QBS_REL_EQUIP, "release: Equip on Hover -> equip it");
+    CHECK(qbs_release_final(1, 2, QBS_CH_UNEQUIP, 2, 1, 1) == QBS_REL_UNEQUIP_OTHER, "release: Unequip on Hover (Iron is the pair) -> Hover becomes the pair, not worn");
+    CHECK(qbs_release_final(1, 1, QBS_CH_UNEQUIP, 1, 1, 1) == QBS_REL_UNEQUIP_CUR, "release: Unequip on the worn pair -> it comes off");
+    CHECK(qbs_release_final(1, 1, QBS_CH_UNEQUIP, 1, 1, 0) == QBS_REL_NOTHING, "release: Unequip on the pair that is already off -> nothing to do");
+    CHECK(qbs_release_final(1, 1, QBS_CH_EQUIP, 1, 1, 0) == QBS_REL_WEAR, "release: Equip on the slot's pair that is off -> wear it");
+    CHECK(qbs_release_final(1, 1, QBS_CH_EQUIP, 1, 1, 1) == QBS_REL_NOTHING, "release: Equip on the worn pair -> nothing");
+    CHECK(qbs_release_final(1, 1, QBS_CH_UNEQUIP, 2, 1, 1) == QBS_REL_EQUIP, "release: the mark is on another tile than the cursor -> plain release of the cursor's");
+    { int pair, wa;
+      qbs_release_result(QBS_REL_EQUIP, 2, 1, 1, &pair, &wa); CHECK(pair == 2 && wa == 1, "result: equip -> that pair, worn");
+      qbs_release_result(QBS_REL_UNEQUIP_OTHER, 2, 1, 1, &pair, &wa); CHECK(pair == 2 && wa == 0, "result: unequip on another pair -> it is the pair, not worn");
+      qbs_release_result(QBS_REL_UNEQUIP_CUR, 1, 1, 1, &pair, &wa); CHECK(pair == 1 && wa == 0, "result: unequip on the worn pair -> still the pair, off");
+      qbs_release_result(QBS_REL_NOTHING, 2, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 0, "result: nothing -> as it was");
+      qbs_release_result(QBS_REL_WEAR, 1, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 1, "result: wear -> worn"); }
+    CHECK(qbs_need_tap(1, 0) == 1 && qbs_need_tap(0, 1) == 1 && qbs_need_tap(1, 1) == 0 && qbs_need_tap(0, 0) == 0 && qbs_need_tap(1, -1) == 0, "need tap: only when the worn flag is known and differs");
+    /* tile looks while open */
+    CHECK(qbs_look_open(1, 1, 1, -1, 0) == QBS_LOOK_BLUE && qbs_look_open(2, 1, 1, -1, 0) == QBS_LOOK_NORMAL, "look: worn pair blue, other normal");
+    CHECK(qbs_look_open(1, 1, 0, -1, 0) == QBS_LOOK_BROWN && qbs_look_open(2, 1, 0, -1, 0) == QBS_LOOK_NORMAL, "look: slot's pair not worn is light brown");
+    CHECK(qbs_look_open(2, 1, 1, 2, QBS_CH_EQUIP) == QBS_LOOK_BLUE && qbs_look_open(1, 1, 1, 2, QBS_CH_EQUIP) == QBS_LOOK_NORMAL, "look: Equip on Hover -> Hover blue, Iron normal");
+    CHECK(qbs_look_open(2, 1, 1, 2, QBS_CH_UNEQUIP) == QBS_LOOK_BROWN && qbs_look_open(1, 1, 1, 2, QBS_CH_UNEQUIP) == QBS_LOOK_NORMAL, "look: Unequip on Hover -> Hover brown, Iron normal");
+    CHECK(qbs_look_open(1, 1, 1, 1, QBS_CH_UNEQUIP) == QBS_LOOK_BROWN, "look: Unequip on the worn pair -> brown");
+    CHECK(qbs_look_open(1, 1, 0, 1, QBS_CH_EQUIP) == QBS_LOOK_BLUE, "look: Equip on the slot's pair that is off -> blue");
+    CHECK(qbs_look_open(1, 0, 0, -1, 0) == QBS_LOOK_NORMAL, "look: unknown pair -> normal");
+    CHECK(qbs_look_open(2, 1, 1, 2, QBS_CH_EQUIP) != qbs_look_open(2, 1, 1, 2, QBS_CH_UNEQUIP), "look: the mark's action changes the look");
+    CHECK(qbs_look_close(2, 2, 0) == QBS_LOOK_BROWN && qbs_look_close(1, 2, 0) == QBS_LOOK_NORMAL && qbs_look_close(2, 2, 1) == QBS_LOOK_BLUE, "look at close: from the release's pair and worn state");
 
     printf(fails ? "\n%d FAILED\n" : "\nall input checks passed\n", fails);
     return fails != 0;

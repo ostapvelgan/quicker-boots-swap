@@ -9,22 +9,34 @@
  *   held >= the hold time -> R is held for the game: its equipment drawer opens; Down stays hidden
  *   release Down -> R released: the drawer closes; the aimed pair is worn (the module checks the pair)
  *   B while open -> passed through (the game cancels); nothing is changed
- *   A and Y while open -> hidden (they do nothing)
+ *   a new A press and Y while open -> hidden from the game (A marks the tile: see qbs_hsml.c); an A held at the open reaches the game
+ *   tap_req (Unequip of the worn pair) -> after the drawer is closed and a short settle, the game's own Down tap is replayed
  *   press while the gate is closed (menus, events, loading, child) -> Down passes through untouched for that whole press
  * Integer code only (built -mgeneral-regs-only): this runs mid-function, with the game's vector registers live. */
 #include "qbs_input.h"
 
-/* A and Y stay hidden while the drawer is up, and after it until released */
-static uint32_t qbs_strip(QbsInput *s, uint32_t held) {
-    if (held & QBS_A) s->hide_a = 1;
+/* Y stays hidden while the drawer is up, and after it until released (A is handled by its press: see QBS_OPEN) */
+static uint32_t qbs_strip_y(QbsInput *s, uint32_t held) {
     if (held & QBS_Y) s->hide_y = 1;
-    return held & ~(QBS_A | QBS_Y);
+    return held & ~QBS_Y;
+}
+/* a new A press (A held now, not in the previous update): counted for the drawer when count, hidden until released */
+static uint32_t qbs_a_edge(QbsInput *s, uint32_t raw, uint32_t held, int count) {
+    if (!(raw & QBS_A)) { s->a_old = 0; return held; }
+    if (s->a_old) return held;
+    s->a_old = 1; s->hide_a = 1;
+    if (count) s->a_presses++;
+    return held & ~QBS_A;
 }
 
 uint32_t qbs_input_step(QbsInput *s, uint32_t held, uint64_t now, uint64_t hold, int gate) {
-    const uint32_t down = held & QBS_DOWN;
+    const uint32_t down = held & QBS_DOWN, raw_a = held & QBS_A;
     if (s->hide_y) { if (held & QBS_Y) held &= ~QBS_Y; else s->hide_y = 0; }
     if (s->hide_a) { if (held & QBS_A) held &= ~QBS_A; else s->hide_a = 0; }
+    if (s->phase == QBS_IDLE && s->tap_req) {   /* the module's request: the game's own Down tap, after a short settle */
+        s->tap_req = 0; s->phase = QBS_SETTLE; s->frames = QBS_SETTLE_FRAMES;
+        return held & ~QBS_DOWN;
+    }
     switch (s->phase) {
     case QBS_IDLE:
         if (!down) return held;
@@ -40,18 +52,22 @@ uint32_t qbs_input_step(QbsInput *s, uint32_t held, uint64_t now, uint64_t hold,
         }
         if (now - s->t0 >= hold) {
             s->phase = QBS_OPEN; s->opens++; s->equip_ok = 0;
-            return (qbs_strip(s, held) & ~QBS_DOWN) | QBS_R;
+            s->a_old = raw_a ? 1 : 0; s->tap_req = 0;   /* an A already held at the open is not a press of the drawer's: it reaches the game */
+            return (qbs_strip_y(s, held) & ~QBS_DOWN) | QBS_R;
         }
         return held & ~QBS_DOWN;
     case QBS_OPEN:
-        held = qbs_strip(s, held);
+        held = qbs_a_edge(s, raw_a, qbs_strip_y(s, held), 1);
         if (!down) { s->phase = QBS_IDLE; s->equip_ok = 1; s->closes++; return held & ~QBS_DOWN & ~QBS_R; }
         if (held & QBS_B) { s->phase = QBS_CANCELLED; s->equip_ok = 0; s->cancels++; return (held & ~QBS_DOWN) | QBS_R; }
         return (held & ~QBS_DOWN) | QBS_R;
     case QBS_CANCELLED:
-        held = qbs_strip(s, held);
+        held = qbs_a_edge(s, raw_a, qbs_strip_y(s, held), 0);
         if (!down) { s->phase = QBS_IDLE; return held & ~QBS_DOWN & ~QBS_R; }
         return (held & ~QBS_DOWN) | QBS_R;
+    case QBS_SETTLE:
+        if (--s->frames == 0) { s->phase = QBS_TAP; s->frames = QBS_TAP_FRAMES; }
+        return held & ~QBS_DOWN;
     case QBS_TAP:
         if (--s->frames == 0) s->phase = down ? QBS_DONE : QBS_IDLE;
         return held | QBS_DOWN;                          /* the game's own D-pad Down */
@@ -112,3 +128,36 @@ int qbs_scale_stale(float x, float y, float want) {
     const float dx = x - want, dy = y - want;
     return dx > 0.001f || dx < -0.001f || dy > 0.001f || dy < -0.001f;
 }
+
+int qbs_first_choice(int is_current, int worn) { return is_current && worn == 1 ? QBS_CH_UNEQUIP : QBS_CH_EQUIP; }
+void qbs_a_step(int mark, int choice, int item, int first, int *new_mark, int *new_choice) {
+    *new_mark = item;
+    *new_choice = mark == item ? (choice == QBS_CH_EQUIP ? QBS_CH_UNEQUIP : QBS_CH_EQUIP) : first;
+}
+int qbs_label_choice(int mark, int choice, int item, int first) { return mark >= 0 && mark == item ? choice : first; }
+int qbs_release_final(int equip_ok, int mark, int choice, int item, int cur, int worn) {
+    if (!equip_ok || item <= 0) return QBS_REL_NOTHING;
+    if (mark == item) {
+        if (choice == QBS_CH_UNEQUIP) return item == cur ? (worn == 0 ? QBS_REL_NOTHING : QBS_REL_UNEQUIP_CUR) : QBS_REL_UNEQUIP_OTHER;
+        if (item == cur) return worn == 0 ? QBS_REL_WEAR : QBS_REL_NOTHING;
+        return QBS_REL_EQUIP;
+    }
+    return item == cur ? QBS_REL_NOTHING : QBS_REL_EQUIP;
+}
+void qbs_release_result(int outcome, int item, int cur, int worn, int *pair, int *worn_after) {
+    switch (outcome) {
+    case QBS_REL_EQUIP: case QBS_REL_WEAR: *pair = item; *worn_after = 1; return;
+    case QBS_REL_UNEQUIP_CUR: case QBS_REL_UNEQUIP_OTHER: *pair = item; *worn_after = 0; return;
+    }
+    *pair = cur; *worn_after = worn;
+}
+int qbs_need_tap(int want_worn, int flag) { return (flag == 0 || flag == 1) && flag != want_worn; }
+int qbs_look_open(int item, int cur, int worn, int mark, int choice) {
+    int w = -1, h = -1;
+    if (cur > 0) { if (worn == 1) w = cur; else h = cur; }
+    if (mark > 0) { if (choice == QBS_CH_EQUIP) { w = mark; h = -1; } else { h = mark; w = -1; } }
+    if (item > 0 && item == w) return QBS_LOOK_BLUE;
+    if (item > 0 && item == h) return QBS_LOOK_BROWN;
+    return QBS_LOOK_NORMAL;
+}
+int qbs_look_close(int item, int pair, int worn_after) { return qbs_look_open(item, pair, worn_after, -1, QBS_CH_EQUIP); }

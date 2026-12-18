@@ -15,7 +15,8 @@
 
 #define QBS_TAP_FRAMES 6                /* a real tap lasts about 100 ms */
 
-enum { QBS_IDLE, QBS_PASS, QBS_PENDING, QBS_OPEN, QBS_CANCELLED, QBS_TAP, QBS_DONE };
+enum { QBS_IDLE, QBS_PASS, QBS_PENDING, QBS_OPEN, QBS_CANCELLED, QBS_TAP, QBS_DONE, QBS_SETTLE };
+#define QBS_SETTLE_FRAMES 3             /* frames between the drawer's close and the replayed Down the release asks for */
 
 typedef struct {
     uint32_t phase, frames;
@@ -23,11 +24,14 @@ typedef struct {
     uint32_t equip_ok;                 /* latched when the drawer closes: 1 = wear the aimed pair, 0 = change nothing (B) */
     uint32_t hide_a, hide_y;           /* a press made while the drawer was up stays hidden until the button is released */
     uint32_t opens, taps, cancels, closes;   /* counters for the log */
+    uint32_t a_old;                    /* A was held in the previous update of the open drawer (an A already held at the open counts as old) */
+    uint32_t a_presses;                /* new A presses made in the open drawer, in all (the module reads the difference) */
+    uint32_t tap_req;                  /* the module asks for the game's own Down tap once the drawer is closed (Unequip of the worn pair) */
 } QbsInput;
 
 /* held: the game's new held word; now/hold in timer ticks (hold = 200 ms); gate: 1 when a drawer may open now.
    D-pad Down: a press shorter than hold is replayed to the game as a tap; a hold opens the boots drawer (R is faked held, which opens
-   the game's equipment drawer); A and Y are hidden while it is up; D-pad Up and the rest pass untouched. */
+   the game's equipment drawer); a new A press and Y are hidden while it is up (an A already held at the open reaches the game); D-pad Up and the rest pass untouched. */
 uint32_t qbs_input_step(QbsInput *s, uint32_t held, uint64_t now, uint64_t hold, int gate);
 /* 1 when Down is held now and was held in this controller's previous update, and no press is tracked: not a new press (the game derives
    about three controllers from the main one an update later; they carry its Down). The module leaves such an update untouched. */
@@ -72,3 +76,24 @@ int qbs_age_arg(int latch);
 int qbs_age_rearm(int latch, int gate_was, int gate_now);
 /* May our drawer take D-pad Down: not while R or Up is held, nor while another Quick Select (Sync's L drawer, the mask drawer) is open. */
 int qbs_guard_ok(uint32_t held, int other_open);
+
+/* The A step and the mark (Masquerade's hm_input.c a_step, first_choice, label_choice). Choices: Equip or Unequip. */
+enum { QBS_CH_EQUIP = 0, QBS_CH_UNEQUIP = 1 };
+/* The action a first A on a tile offers: Unequip when it is the slot's pair and worn, else Equip. */
+int qbs_first_choice(int is_current, int worn);
+/* An A press on the tile item: the mark moves to it (a new mark takes its first action) or, when it is already marked, the action flips. */
+void qbs_a_step(int mark, int choice, int item, int first, int *new_mark, int *new_choice);
+/* The action the prompt names for the tile under the cursor: its mark's, else its first. */
+int qbs_label_choice(int mark, int choice, int item, int first);
+/* What the release does with the mark. item = the pair under the cursor, cur = the slot's pair, worn = its worn flag (1/0, -1 unknown).
+   A mark counts only when it is on the tile under the cursor; otherwise this is the plain release. */
+enum { QBS_REL_WEAR = 2, QBS_REL_UNEQUIP_CUR, QBS_REL_UNEQUIP_OTHER };
+int qbs_release_final(int equip_ok, int mark, int choice, int item, int cur, int worn);
+/* The pair and its worn flag once the outcome is carried out. */
+void qbs_release_result(int outcome, int item, int cur, int worn, int *pair, int *worn_after);
+/* After the name and event writes the worn flag may not be the wanted one: 1 when the flag is known (0 or 1) and differs, so the game's tap flips it. */
+int qbs_need_tap(int want_worn, int flag);
+/* The tile colours: the open drawer's view (the mark, if any, shows what the release would do) and the look the tile keeps at the close. */
+enum { QBS_LOOK_NORMAL = 0, QBS_LOOK_BROWN = 1, QBS_LOOK_BLUE = 2 };
+int qbs_look_open(int item, int cur, int worn, int mark, int choice);
+int qbs_look_close(int item, int pair, int worn_after);
