@@ -49,6 +49,7 @@ void qbs_icon(Ctx *c) { (void)c; }
 void qbs_select(Ctx *c) { (void)c; }
 void qbs_shortcut_open(Ctx *c) { (void)c; }
 void qbs_sort_panes(Ctx *c) { (void)c; }
+int qbs_name(Ctx *c) { (void)c; return 0; }
 void qbs_tile_equip(Ctx *c) { (void)c; }
 void qbs_close_state(Ctx *c) { (void)c; }
 void qbs_close_assign(Ctx *c) { (void)c; }
