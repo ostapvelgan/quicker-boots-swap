@@ -144,8 +144,8 @@ int qbs_release_sound(int outcome, int item, int cur, int a_done, int *kind, int
 /* the bounce: a release bounces the slot when what the D-pad Down slot shows changes (another pair, or worn <-> not worn) */
 int qbs_slot_changed(int cur, int worn, int fin_pair, int fin_worn);
 #define QBS_HOP_HOLD_NS  2000000000LL
-#define QBS_HOP_DELAY_SAME_NS  35000000LL    /* the bounce after a change on the same pair (A: worn <-> not worn): a little earlier than the 80 ms of 976edac */
-#define QBS_HOP_DELAY_OTHER_NS 150000000LL   /* the bounce after switching to the other pair: a little later (Masquerade waits 150 ms) */
+#define QBS_HOP_DELAY_SAME_NS  20000000LL    /* the bounce after a change on the same pair (A: worn <-> not worn): a little earlier than the 80 ms of 976edac */
+#define QBS_HOP_DELAY_OTHER_NS 170000000LL   /* the bounce after switching to the other pair: a little later (Masquerade waits 150 ms) */
 /* the bounce's delay: SAME when the release leaves the slot on the pair it showed (cur, known), else OTHER */
 int64_t qbs_hop_delay_ns(int cur, int fin_pair);
 /* The icon of a pair in its tile: a size in percent of the tile size (ICON_SCALE) and the Y offset added to the base translate. Hover's body is narrower and sits higher
