@@ -236,6 +236,10 @@ int main(void) {
       qbs_release_result(QBS_REL_NOTHING, 2, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 0, "result: nothing -> as it was");
       qbs_release_result(QBS_REL_WEAR, 1, 1, 0, &pair, &wa); CHECK(pair == 1 && wa == 1, "result: wear -> worn"); }
     CHECK(qbs_need_tap(1, 0) == 1 && qbs_need_tap(0, 1) == 1 && qbs_need_tap(1, 1) == 0 && qbs_need_tap(0, 0) == 0 && qbs_need_tap(1, -1) == 0, "need tap: only when the worn flag is known and differs");
+    CHECK(qbs_release_steps(QBS_REL_EQUIP) == QBS_STEP_SELECT && qbs_release_steps(QBS_REL_UNEQUIP_OTHER) == (QBS_STEP_SELECT | QBS_STEP_TAKEOFF), "steps: equip selects and wears; unequip on another pair selects, then takes off");
+    CHECK(qbs_release_steps(QBS_REL_WEAR) == 0 && qbs_release_steps(QBS_REL_UNEQUIP_CUR) == 0 && qbs_release_steps(QBS_REL_NOTHING) == 0, "steps: the same-pair outcomes make no calls of their own (the game's tap)");
+    CHECK(qbs_takeoff_now(QBS_REL_UNEQUIP_OTHER, 1) == 1 && qbs_takeoff_now(QBS_REL_UNEQUIP_OTHER, 0) == 0 && qbs_takeoff_now(QBS_REL_UNEQUIP_OTHER, -1) == 0, "take-off: only when the select left the pair worn, never on an unreadable flag");
+    CHECK(qbs_takeoff_now(QBS_REL_EQUIP, 1) == 0 && qbs_takeoff_now(QBS_REL_WEAR, 1) == 0 && qbs_takeoff_now(QBS_REL_UNEQUIP_CUR, 1) == 0 && qbs_takeoff_now(QBS_REL_NOTHING, 1) == 0, "take-off: never for an outcome that ends worn or has no select");
     /* the poll after a release's requested tap: decide from the flag read right before, bounded by time, the user's input wins */
     CHECK(qbs_poll_decide(0, 0, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_DONE && qbs_poll_decide(1, 1, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_DONE, "poll: the flag equals the wanted state -> stop, never a replay (no double flip)");
     CHECK(qbs_poll_decide(0, 1, 100, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_REPLAY && qbs_poll_decide(1, 0, 2900, QBS_POLL_LIMIT_MS, 0) == QBS_POLL_REPLAY, "poll: the flag differs, within the time -> replay again");

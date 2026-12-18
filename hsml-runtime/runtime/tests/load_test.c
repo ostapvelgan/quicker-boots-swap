@@ -28,9 +28,9 @@ const HhsRtMod hhs_rt_mod = {"Harness", "1", "x", hooks, 1, host_symbols, NULL};
 #include <unistd.h>
 
 #ifndef EXPECT_HOOKS
-#define EXPECT_HOOKS 18   /* 14 callee hooks (incl. sort_panes, the tile state and the Assign animation), the grid update replaced too (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
+#define EXPECT_HOOKS 22   /* 18 callee hooks (incl. the four Equipment-screen diagnostics: setter, event, name, HUD; sort_panes, the tile state and the Assign animation), the grid update replaced too (the shared drawer sites merge by callee), the open check and the name label replaced, the shortcut open entry */
 #endif
-static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 14, expect_replace = 3;
+static int expect_hooks = EXPECT_HOOKS, expect_entry = 1, expect_callee = 18, expect_replace = 3;
 
 /* stubs for what the generated table (linked here only to read hhs_rt_mod) refers to */
 volatile LONG hhs_rt_active;
@@ -53,6 +53,10 @@ int qbs_name(Ctx *c) { (void)c; return 0; }
 void qbs_tile_equip(Ctx *c) { (void)c; }
 void qbs_close_state(Ctx *c) { (void)c; }
 void qbs_close_assign(Ctx *c) { (void)c; }
+void qbs_eq_setter(Ctx *c) { (void)c; }
+void qbs_eq_event(Ctx *c) { (void)c; }
+void qbs_eq_hud(Ctx *c) { (void)c; }
+void qbs_eq_name(Ctx *c) { (void)c; }
 int qbs_grid_update(Ctx *c) { (void)c; return 0; }
 extern const HhsRtMod hhs_rt_mod;
 
@@ -216,7 +220,7 @@ int main(int argc, char **argv) {
         else other++;
     }
     snprintf(detail, sizeof detail, "%d callee, %d entry_replace, %d entry, %d other", callee, replace, entry, other);
-    result(v, "hook kinds: 14 callee, 3 replace, 1 entry, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
+    result(v, "hook kinds: 18 callee, 3 replace, 1 entry, no call-site patches", callee == expect_callee && replace == expect_replace && entry == expect_entry && other == 0, detail);
     for (int i = 0; i < hhs_rt_mod.nhooks && i < hook_calls && i < 32; i++) {
         char nm[160]; snprintf(nm, sizeof nm, "hook %d: f_%llx (%s)", i + 1, (unsigned long long)hook_guest[i], hhs_rt_mod.hooks[i].sites);
         result(v, nm, hook_guest[i] == hhs_rt_mod.hooks[i].guest, hhs_rt_mod.hooks[i].kind == HHS_RT_CALLEE ? "callee" : "entry_replace");

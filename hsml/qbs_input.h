@@ -95,6 +95,13 @@ int qbs_release_final(int equip_ok, int mark, int choice, int item, int cur, int
 void qbs_release_result(int outcome, int item, int cur, int worn, int *pair, int *worn_after);
 /* After the name and event writes the worn flag may not be the wanted one: 1 when the flag is known (0 or 1) and differs, so the game's tap flips it. */
 int qbs_need_tap(int want_worn, int flag);
+/* The calls an outcome makes itself (the Equipment screen's own two presses: the first on an unselected pair selects AND wears it, the second takes it off).
+   SELECT = EQUIP_NAME + EQUIP_EVENT(wear); TAKEOFF = the place-10 flag setter(0) + EQUIP_EVENT(0), the game's toggle without the D-pad gate. The game's Down tap
+   stays for the same-pair outcomes (WEAR, UNEQUIP_CUR) and as the fallback when the flag reads other than wanted afterwards. */
+enum { QBS_STEP_SELECT = 1, QBS_STEP_TAKEOFF = 2 };
+int qbs_release_steps(int outcome);
+/* The take-off step runs right after the select step only for UNEQUIP_OTHER and only when the flag reads worn (1) then: never a wear, never on an unreadable flag. */
+int qbs_takeoff_now(int outcome, int flag);
 /* The tile colours: the open drawer's view (the mark, if any, shows what the release would do) and the look the tile keeps at the close. */
 enum { QBS_LOOK_NORMAL = 0, QBS_LOOK_BROWN = 1, QBS_LOOK_BLUE = 2 };
 int qbs_look_open(int item, int cur, int worn, int mark, int choice);

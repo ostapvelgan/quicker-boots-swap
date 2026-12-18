@@ -23,6 +23,10 @@ void f_833e8f50(Ctx *c);   /* the name label refresh (x0 = the screen, x1 = the 
 void f_833e9270(Ctx *c);   /* the stock grid update */
 void f_833dce60(Ctx *c);   /* the tile state setter */
 void f_833dcf90(Ctx *c);   /* the tile Assign animation */
+void f_833c7760(Ctx *c);   /* the place 9/10 worn-flag setter (diagnostic) */
+void f_833cc230(Ctx *c);   /* the equip event (diagnostic) */
+void f_833d74c0(Ctx *c);   /* the Equipment screen's HUD refresh (diagnostic) */
+void f_80a9acd0(Ctx *c);   /* the equip-name call (diagnostic) */
 void f_80228350(Ctx *c);   /* the sort panes setup in the shortcut screen's open method */
 
 #define RA(off) (HHS_MAIN + (uint64_t)(off))
@@ -31,7 +35,7 @@ enum {
     SET_VISIBLE = 0x20AEA0, READ_EQUIPPED = 0xA7A860, MASK_VISIBLE = 0x2D04A0, GAME_DATA_CELL = 0x4C7E180, POUCH_STRUCT = 0x3BC0,
     POUCH_CELL = 0x4C7E0D0, SET_FRAME = 0x2D2D90, OPEN_SETTER = 0x834960, GRID_FIND_PANE = 0x43E1E0, PANE_SET_TEXT = 0x439520,
     TEXT_FROM_LABEL = 0xA6B060, SET_TRANSLATE = 0x20A3E0, SET_SCALE = 0xB29B20, TEXT_MANAGER_CELL = 0x4E982E0, TEXT_INIT = 0xA66F70,
-    TILE_ASSIGN_PLAY = 0x33BCF90, GRID_SLOT_AT = 0x1505A40, TILE_AT = 0x377BEB0
+    TILE_ASSIGN_PLAY = 0x33BCF90, GRID_SLOT_AT = 0x1505A40, TILE_AT = 0x377BEB0, WEAR_SETTER = 0x33A7760
 };
 #define TILE_PATTERN 0x58   /* a tile's icon pattern animation */
 #define HOLD_NS 200000000ULL
@@ -51,7 +55,7 @@ static const char *const boots_lit[3] = { 0, "Armor_Adult_HeavyBoot", "Armor_Adu
 
 static int plausible(uint64_t p) { return p >= 0x10000 && !(p & 7); }
 static void qlog(const char *fmt, const char *s) {   /* capped; host strings only through %s */
-    if (InterlockedIncrement(&logs) > 80) return;
+    if (InterlockedIncrement(&logs) > 160) return;
     hos_log(fmt, s);
 }
 static int guest_str_is(uint64_t str, const char *n) {
@@ -636,6 +640,36 @@ int qbs_name(Ctx *c) {
     return 1;
 }
 
+/* ---- diagnostics: what the Equipment screen's A action calls for boots (pass-through, capped) ----------------------------------- */
+static volatile LONG eq_logs;
+static int eq_site(uint64_t lr) {   /* the return addresses of the A action's boots calls (place 9/10 branch of the screen's action) */
+    return lr == RA(0x33BA704) || lr == RA(0x33BA714) || lr == RA(0x33BA73C) || lr == RA(0x33BA7BC) || lr == RA(0x33BA7CC);
+}
+static void eq_diag(Ctx *c, void (*orig)(Ctx *), const char *fn) {
+    const uint64_t lr = c->x[30];
+    if (!eq_site(lr) || eq_logs >= 40) { orig(c); return; }
+    const uint64_t x0 = c->x[0], x1 = c->x[1], x2 = c->x[2], x3 = c->x[3];
+    int f0, r0, f1, r1; char n0[48], n1[48], nm[48];
+    boots_read(c, &f0, &r0, n0);
+    c->x[0] = x0; c->x[1] = x1; c->x[2] = x2; c->x[3] = x3; c->x[30] = lr;
+    const uint64_t sp = plausible(x1) ? hhs_u64(x1) : 0;
+    gname(sp, nm);   /* a name object's first qword is its text (the shape our own calls pass); other args show as numbers */
+    orig(c);
+    const uint64_t ret = c->x[0];
+    boots_read(c, &f1, &r1, n1);
+    c->x[0] = ret; c->x[30] = lr;
+    InterlockedIncrement(&eq_logs);
+    char b[240];
+    snprintf(b, sizeof b, "eq-diag: %s lr=main+0x%llx x1=0x%llx x2=0x%llx x3=0x%llx name=%s flag %d->%d record %s->%s", fn,
+             (unsigned long long)(lr - HHS_MAIN), (unsigned long long)x1, (unsigned long long)x2, (unsigned long long)x3, nm[0] ? nm : "-", f0, f1,
+             n0[0] ? n0 : "none", n1[0] ? n1 : "none");
+    qlog("[quicker-boots-swap] %s", b);
+}
+void qbs_eq_setter(Ctx *c) { eq_diag(c, f_833c7760, "setter"); }
+void qbs_eq_event(Ctx *c) { eq_diag(c, f_833cc230, "event"); }
+void qbs_eq_hud(Ctx *c) { eq_diag(c, f_833d74c0, "hud"); }
+void qbs_eq_name(Ctx *c) { eq_diag(c, f_80a9acd0, "name"); }
+
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */
 void qbs_assign(Ctx *c) {
     const uint64_t screen = c->x[19], lr = c->x[30], pouch = c->x[0];
@@ -665,7 +699,9 @@ void qbs_assign(Ctx *c) {
     qbs_release_result(rc, bk, cur, worn, &fin_pair, &fin_worn);
     if (rc == QBS_REL_NOTHING) { qlog("[quicker-boots-swap] release on the worn pair: nothing changed%s", ""); return; }
     boots_snap(c, "before equip");
-    if (rc == QBS_REL_EQUIP || rc == QBS_REL_UNEQUIP_OTHER) {   /* the other pair becomes the slot's pair */
+    const int steps = qbs_release_steps(rc);
+    int flag1, rec1; char nm1[48];
+    if (steps & QBS_STEP_SELECT) {   /* the Equipment screen's first press: the other pair becomes the slot's pair (and is worn) */
         uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0x100);
         if (s) {
             hhs_call5(c, EQUIP_NAME, pouch, str_obj(s, boots_lit[bk], 0), 3, 0, 0);
@@ -673,8 +709,20 @@ void qbs_assign(Ctx *c) {
         }
         hhs_scratch_end(c, sp0);
     }
-    /* the wanted worn state: the game's Down tap flips only the place-10 flag, so replay it when the flag is not what the outcome wants */
-    int flag1, rec1; char nm1[48]; boots_read(c, &flag1, &rec1, nm1);
+    boots_read(c, &flag1, &rec1, nm1);
+    if (qbs_takeoff_now(rc, flag1)) {   /* its second press, in the same call: the pair stays selected, nothing worn; gameplay sees no change */
+        const int fb = flag1; const char *rb = nm1[0] ? nm1 : "none"; char rbs[48]; snprintf(rbs, sizeof rbs, "%s", rb);
+        uint64_t sp0; const uint64_t s = hhs_scratch(c, &sp0, 0x100);
+        if (s) {
+            hhs_call5(c, WEAR_SETTER, pouch, 10, 0, 0, 0);
+            hhs_call5(c, EQUIP_EVENT, pouch, str_obj(s + 0x80, boots_lit[bk], 0), 0, 0, 0);
+        }
+        hhs_scratch_end(c, sp0);
+        boots_read(c, &flag1, &rec1, nm1);
+        char sb[200]; snprintf(sb, sizeof sb, "select-only: pair %d record %s->%s, flag %d->%d", bk, rbs, nm1[0] ? nm1 : "none", fb, flag1);
+        qlog("[quicker-boots-swap] %s", sb);
+    }
+    /* the wanted worn state: the game's Down tap flips only the place-10 flag, so replay it when the flag is not what the outcome wants (the guard) */
     const int want_worn = (rc == QBS_REL_EQUIP || rc == QBS_REL_WEAR) ? 1 : 0;
     poll_want = want_worn; poll_tries = 0; poll_on = 0;
     if (qbs_need_tap(want_worn, flag1)) {

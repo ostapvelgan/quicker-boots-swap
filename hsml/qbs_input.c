@@ -155,6 +155,14 @@ void qbs_release_result(int outcome, int item, int cur, int worn, int *pair, int
     *pair = cur; *worn_after = worn;
 }
 int qbs_need_tap(int want_worn, int flag) { return (flag == 0 || flag == 1) && flag != want_worn; }
+int qbs_release_steps(int outcome) {
+    switch (outcome) {
+    case QBS_REL_EQUIP: return QBS_STEP_SELECT;
+    case QBS_REL_UNEQUIP_OTHER: return QBS_STEP_SELECT | QBS_STEP_TAKEOFF;
+    }
+    return 0;
+}
+int qbs_takeoff_now(int outcome, int flag) { return (qbs_release_steps(outcome) & QBS_STEP_TAKEOFF) && flag == 1; }
 int qbs_look_open(int item, int cur, int worn, int mark, int choice) {
     int w = -1, h = -1;
     if (cur > 0) { if (worn == 1) w = cur; else h = cur; }

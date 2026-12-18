@@ -175,6 +175,41 @@
       "at": "0x33C9BA4",
       "target": "0x33BCF90",
       "host": "qbs_close_assign"
+    },
+    {
+      "id": "eq_setter",
+      "kind": "call",
+      "at": "0x33BA700",
+      "target": "0x33A7760",
+      "host": "qbs_eq_setter"
+    },
+    {
+      "id": "eq_event_a",
+      "kind": "call",
+      "at": "0x33BA710",
+      "target": "0x33AC230",
+      "host": "qbs_eq_event"
+    },
+    {
+      "id": "eq_event_b",
+      "kind": "call",
+      "at": "0x33BA7C8",
+      "target": "0x33AC230",
+      "host": "qbs_eq_event"
+    },
+    {
+      "id": "eq_hud",
+      "kind": "call",
+      "at": "0x33BA738",
+      "target": "0x33B74C0",
+      "host": "qbs_eq_hud"
+    },
+    {
+      "id": "eq_name",
+      "kind": "call",
+      "at": "0x33BA7B8",
+      "target": "0xA7ACD0",
+      "host": "qbs_eq_name"
     }
   ]
 }
