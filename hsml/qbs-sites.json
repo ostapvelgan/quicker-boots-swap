@@ -1,6 +1,6 @@
 {
   "mod": "Quicker Boots Swap",
-  "about": "Quicker Boots Swap 1.0 (HSML edition): the drawer sites taken from Hyrule Masquerade (b22cceb), without its tile and name sites. `at` is checked as `bl target` in main (build E0F3CCFA).",
+  "about": "Quicker Boots Swap 1.0.1 (HSML edition): the drawer sites taken from Hyrule Masquerade (b22cceb), without its tile and name sites. `at` is checked as `bl target` in main (build E0F3CCFA).",
   "sites": [
     {
       "id": "input",

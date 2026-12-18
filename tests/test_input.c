@@ -184,6 +184,7 @@ int main(void) {
     CHECK(qbs_guard_ok(QBS_UP, 0) == 0, "guard: Up held -> left to the game");
     CHECK(qbs_guard_ok(QBS_DOWN, 1) == 0, "guard: another Quick Select open -> left to the game");
     CHECK(qbs_guard_ok(QBS_DOWN, 0) == 1, "guard: Down alone, none open -> ours");
+    { uint64_t last = 5000; CHECK(!qbs_other_open(1, QBS_B, 1000, &last, ~0ULL), "other_open: a clock behind the last sighting does not wrap into a kept flag"); }
     /* sticky other_open: the update runs per pad and some pads' held words lack L, so the opening buttons of ANOTHER drawer are looked for across pads, in time */
     { const uint64_t W = 100000000ULL, F = 16000000ULL; uint64_t last = 0, t = F; int ok = 1;
       const uint32_t openers[] = { 1u << 12, 1u << 13, 1u << 14, 1u << 15, QBS_UP };

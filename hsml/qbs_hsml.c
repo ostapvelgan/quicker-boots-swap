@@ -1,4 +1,4 @@
-/* Quicker Boots Swap 1.0 (HSML edition): as adult Link, hold D-pad Down (200 ms) and the game's own Quick Select opens as a drawer with the boots pairs
+/* Quicker Boots Swap 1.0.1 (HSML edition): as adult Link, hold D-pad Down (200 ms) and the game's own Quick Select opens as a drawer with the boots pairs
    you own (Iron, Hover); a tap stays the game's own toggle. Release on the other pair wears it; a plain release on the current pair changes nothing;
    A marks Equip / Unequip (the release carries it out), B cancels, Y does nothing. Child Link, menus, events and other open drawers keep the game's D-pad Down.
    The hooks and the way the drawer is borrowed are taken from Hyrule Masquerade (PixelSage, MIT) at b22cceb (its mask drawer), with the list
@@ -45,7 +45,7 @@ enum {
 
 static QbsInput input = { 0 };
 static volatile LONG open_tile = -1, cap_logged;   /* the tile the cursor starts on this open; whether this open's caption line was logged */
-static uint64_t opener_seen;   /* hos_now_ns() of the last opening button of another drawer on any pad */
+static volatile uint64_t opener_seen;   /* hos_now_ns() of the last opening button of another drawer on any pad */
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs, sort_logs, pr_kept_logs;
 static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
