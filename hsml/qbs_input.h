@@ -16,7 +16,9 @@
 #define QBS_TAP_FRAMES 6                /* a real tap lasts about 100 ms */
 
 enum { QBS_IDLE, QBS_PASS, QBS_PENDING, QBS_OPEN, QBS_CANCELLED, QBS_TAP, QBS_DONE, QBS_SETTLE };
-#define QBS_SETTLE_FRAMES 3             /* frames between the drawer's close and the replayed Down the release asks for */
+#define QBS_TAP_WAIT_FRAMES 180         /* updates the release's tap waits for the gameplay gate before it is given up */
+#define QBS_TAP_WAIT_FRAMES 180         /* updates the release's tap waits for the gameplay gate before it is given up */
+#define QBS_SETTLE_FRAMES 6             /* frames between the drawer's close and the replayed Down the release asks for */
 
 typedef struct {
     uint32_t phase, frames;
@@ -26,6 +28,7 @@ typedef struct {
     uint32_t opens, taps, cancels, closes;   /* counters for the log */
     uint32_t a_old;                    /* A was held in the previous update of the open drawer (an A already held at the open counts as old) */
     uint32_t a_presses;                /* new A presses made in the open drawer, in all (the module reads the difference) */
+    uint32_t tap_wait, rtaps, giveups; /* updates waited for the gate; requested taps replayed; requests given up */
     uint32_t tap_req;                  /* the module asks for the game's own Down tap once the drawer is closed (Unequip of the worn pair) */
 } QbsInput;
 

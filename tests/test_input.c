@@ -66,6 +66,32 @@ int main(void) {
     o = step(0, 1); CHECK(s.phase == QBS_SETTLE && s.tap_req == 0 && !(o & QBS_DOWN), "tap_req: settle first, no Down yet");
     { int n = 0, sf = 0; for (int i = 0; i < 40 && s.phase != QBS_IDLE; i++) { o = step(0, 1); if (s.phase == QBS_SETTLE) sf++; if (o & QBS_DOWN) n++; }
       CHECK(n == QBS_TAP_FRAMES && sf >= 1 && s.phase == QBS_IDLE && s.taps == 0, "tap_req: replayed Down for QBS_TAP_FRAMES frames, then idle, not counted as a player tap"); }
+    /* round 2: the replay waits for the gameplay gate (the drawer's close animation hides the HUD; the game ignores a Down tap then) */
+    reset(); hold_for(201); step(0, 1); s.tap_req = 1;
+    { int n = 0; for (int i = 0; i < 30; i++) { o = step(0, 0); if (o & QBS_DOWN) n++; }
+      CHECK(n == 0 && s.phase == QBS_IDLE && s.tap_req == 1, "tap_req: not replayed while the gate is closed, stays asked for");
+      o = step(0, 1); CHECK(s.phase == QBS_SETTLE && s.tap_req == 0, "tap_req: the gate rising starts the settle");
+      n = 0; for (int i = 0; i < 40 && s.phase != QBS_IDLE; i++) { o = step(0, 1); if (o & QBS_DOWN) n++; }
+      CHECK(n == QBS_TAP_FRAMES && s.rtaps == 1, "tap_req: replayed after the gate rose, counted as a requested tap"); }
+    reset(); hold_for(201); step(0, 1); s.tap_req = 1;
+    for (int i = 0; i < QBS_TAP_WAIT_FRAMES + 5; i++) step(0, 0);
+    CHECK(s.tap_req == 0 && s.giveups == 1 && s.phase == QBS_IDLE, "tap_req: given up when the gate never rises (no stale tap later)");
+    o = step(0, 1); CHECK(s.phase == QBS_IDLE && !(o & QBS_DOWN), "tap_req: nothing replayed after the give-up");
+    /* the user's cases from the play check, as observable release outcomes (item, cur, worn) */
+    { int pair, wa, rc, nm, nc;
+      qbs_a_step(-1, 0, 1, qbs_first_choice(1 == 1, 1), &nm, &nc);   /* worn Iron: the first A reads Unequip */
+      rc = qbs_release_final(1, nm, nc, 1, 1, 1); qbs_release_result(rc, 1, 1, 1, &pair, &wa);
+      CHECK(nc == QBS_CH_UNEQUIP && rc == QBS_REL_UNEQUIP_CUR && wa == 0 && qbs_need_tap(0, 1), "case: worn Iron, A -> Unequip, release -> wanted not worn, a tap is due");
+      qbs_a_step(-1, 0, 2, qbs_first_choice(2 == 1, 1), &nm, &nc);   /* unworn Hover while Iron is worn: the first A reads Equip */
+      rc = qbs_release_final(1, nm, nc, 2, 1, 1); qbs_release_result(rc, 2, 1, 1, &pair, &wa);
+      CHECK(nc == QBS_CH_EQUIP && rc == QBS_REL_EQUIP && pair == 2 && wa == 1, "case: other pair, A -> Equip, release -> selected and worn");
+      qbs_a_step(-1, 0, 1, qbs_first_choice(1 == 1, 0), &nm, &nc);   /* slot's pair Iron, not worn: the first A reads Equip */
+      rc = qbs_release_final(1, nm, nc, 1, 1, 0); qbs_release_result(rc, 1, 1, 0, &pair, &wa);
+      CHECK(nc == QBS_CH_EQUIP && rc == QBS_REL_WEAR && wa == 1 && qbs_need_tap(1, 0), "case: unworn slot pair, A -> Equip, release -> wanted worn, a tap is due");
+      rc = qbs_release_final(1, 2, QBS_CH_UNEQUIP, 2, 1, 1); qbs_release_result(rc, 2, 1, 1, &pair, &wa);
+      CHECK(rc == QBS_REL_UNEQUIP_OTHER && pair == 2 && wa == 0, "case: release on the other pair with its mark Unequip -> selected, not worn");
+      rc = qbs_release_final(1, 1, QBS_CH_UNEQUIP, 2, 1, 1); CHECK(rc != QBS_REL_NOTHING, "case: a mark on the other tile never silences the release");
+      qbs_a_step(1, QBS_CH_UNEQUIP, 1, 1, &nm, &nc); CHECK(nc == QBS_CH_EQUIP, "case: a second A on the same tile flips Unequip back to Equip"); }
     /* a tap_req left over from before an open is dropped by the open (never replayed inside the drawer) */
     reset(); step(QBS_DOWN, 1); s.tap_req = 1; hold_for(205);
     CHECK(s.phase == QBS_OPEN && s.tap_req == 0, "tap_req left pending at the open is cleared, never replayed inside the drawer");

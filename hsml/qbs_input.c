@@ -33,9 +33,12 @@ uint32_t qbs_input_step(QbsInput *s, uint32_t held, uint64_t now, uint64_t hold,
     const uint32_t down = held & QBS_DOWN, raw_a = held & QBS_A;
     if (s->hide_y) { if (held & QBS_Y) held &= ~QBS_Y; else s->hide_y = 0; }
     if (s->hide_a) { if (held & QBS_A) held &= ~QBS_A; else s->hide_a = 0; }
-    if (s->phase == QBS_IDLE && s->tap_req) {   /* the module's request: the game's own Down tap, after a short settle */
-        s->tap_req = 0; s->phase = QBS_SETTLE; s->frames = QBS_SETTLE_FRAMES;
-        return held & ~QBS_DOWN;
+    if (s->phase == QBS_IDLE && s->tap_req) {   /* the module's request: the game's own Down tap, once the gameplay gate is up (the close animation ignores it), after a short settle */
+        if (gate) {
+            s->tap_req = 0; s->tap_wait = 0; s->phase = QBS_SETTLE; s->frames = QBS_SETTLE_FRAMES;
+            return held & ~QBS_DOWN;
+        }
+        if (++s->tap_wait > QBS_TAP_WAIT_FRAMES) { s->tap_req = 0; s->tap_wait = 0; s->giveups++; }
     }
     switch (s->phase) {
     case QBS_IDLE:
@@ -66,7 +69,7 @@ uint32_t qbs_input_step(QbsInput *s, uint32_t held, uint64_t now, uint64_t hold,
         if (!down) { s->phase = QBS_IDLE; return held & ~QBS_DOWN & ~QBS_R; }
         return (held & ~QBS_DOWN) | QBS_R;
     case QBS_SETTLE:
-        if (--s->frames == 0) { s->phase = QBS_TAP; s->frames = QBS_TAP_FRAMES; }
+        if (--s->frames == 0) { s->phase = QBS_TAP; s->frames = QBS_TAP_FRAMES; s->rtaps++; }
         return held & ~QBS_DOWN;
     case QBS_TAP:
         if (--s->frames == 0) s->phase = down ? QBS_DONE : QBS_IDLE;
