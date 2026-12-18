@@ -86,6 +86,11 @@ int main(void) {
       CHECK(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 2) == 1, "cursor: on Hover when Hover is the slot's pair");
       CHECK(qbs_cursor_tile(0, t, 2) == 0, "cursor: first tile when the pair is unknown");
       CHECK(qbs_cursor_tile(QBS_BOOTS_HOVER, t, 1) == 0, "cursor: first tile when the pair is not listed"); }
+    /* the name label at open names the tile the cursor starts on */
+    CHECK(qbs_caption_tile(0, 1, 1, 2) == 1, "caption: at the open refresh the label names the open tile (Iron slot's pair on tile 1)");
+    CHECK(qbs_caption_tile(0, 0, 1, 2) == 0, "caption: not an open refresh: the game's own index");
+    CHECK(qbs_caption_tile(0, 1, -1, 2) == 0, "caption: no open tile yet: the game's own index");
+    CHECK(qbs_caption_tile(0, 1, 2, 2) == 0, "caption: an open tile past the list: the game's own index");
     /* the release's pair: the game's own selection, not the caption's stale tile 0 */
     { uint8_t t[2] = { QBS_BOOTS_IRON, QBS_BOOTS_HOVER };
       CHECK(qbs_release_item(0, t, 2, QBS_BOOTS_HOVER) == QBS_BOOTS_IRON, "release item: selection on tile 0 -> Iron");

@@ -19,6 +19,7 @@ void f_8022fd90(Ctx *c);   /* GameData GetBool (the sort setting) */
 void f_83794350(Ctx *c);   /* the slide's set-selection */
 void f_8331efa0(Ctx *c);   /* the Quick Select open check */
 void f_80a8e0d0(Ctx *c);   /* the list builder (kind) */
+void f_833e8f50(Ctx *c);   /* the name label refresh (x0 = the screen, x1 = the tile index) */
 void f_80228350(Ctx *c);   /* the sort panes setup in the shortcut screen's open method */
 
 #define RA(off) (HHS_MAIN + (uint64_t)(off))
@@ -36,6 +37,7 @@ enum {
 #define ICON_Y -5.4285407f
 
 static QbsInput input = { 0 };
+static volatile LONG open_tile = -1, cap_logged;   /* the tile the cursor starts on this open; whether this open's caption line was logged */
 static volatile LONG age_latch = -1, other_open, rearm_logs;   /* the last age the list filter was given: 1 adult, 0 child, -1 not seen yet */
 static volatile LONG boots_mode, gate_open, owned_bits, tile_count, icon_idx1, build_kind, logs, tap_logs, fail_logged, icon_logs, sel_logs, sort_logs, pr_kept_logs;
 static volatile uint64_t boots_screen, dn_ctl, sc_screen, sc_fresh, sc_opens, pr_outer, pr_written, pr_wait, styled[16], pr_applied, hid_outer, we_hid_guide, we_hid_sort, sp_outer, sp_screen, sp_fresh, sp_opens;
@@ -189,6 +191,7 @@ void qbs_container(Ctx *c) {
     InterlockedExchange(&boots_mode, input.phase == QBS_OPEN || input.phase == QBS_CANCELLED);
     InterlockedExchange(&tile_count, 0); InterlockedExchange(&icon_idx1, 0);
     memset(tile_pair, 0, sizeof tile_pair);
+    InterlockedExchange(&open_tile, -1); InterlockedExchange(&cap_logged, 0);
     if (!mine()) { sc_fresh = 0; f_80a8f730(c); return; }
     sc_fresh = 0;   /* only an open method after this list build proves a layout */
     const uint64_t a[8] = { c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5], c->x[6], c->x[7] };
@@ -348,10 +351,25 @@ void qbs_select(Ctx *c) {   /* x1 = the tile index the cursor starts on */
     if (mine() && tile_count > 1) {
         const int at = qbs_cursor_tile(current_pair(c), tile_pair, (int)tile_count);
         if (at >= 0) c->x[1] = (uint64_t)at;
+        InterlockedExchange(&open_tile, at);
         char b[96]; snprintf(b, sizeof b, "open: game selection set to tile %d of %d (worn pair %d)", at, (int)tile_count, current_pair(c));
         qlog("[quicker-boots-swap] %s", b);
     }
     f_83794350(c);
+}
+
+/* the name label refresh: at the open's own refresh the game names its index 0; name the tile the cursor starts on instead (Masquerade's hm_name) */
+int qbs_name(Ctx *c) {
+    if (!mine() || !boots_screen || c->x[0] != boots_screen || tile_count < 1) return 0;
+    const uint64_t lr = c->x[30];
+    const int open_site = lr == RA(0x33C8D28) || lr == RA(0x33C8EE4) || lr == RA(0x33C8F18);
+    if (!open_site) return 0;
+    const int sel = (int)c->x[1], t = qbs_caption_tile(sel, open_site, (int)open_tile, (int)tile_count);
+    if (t == sel) return 0;
+    if (InterlockedExchange(&cap_logged, 1) == 0) { char b[96]; snprintf(b, sizeof b, "caption: open refresh names tile %d (game's index %d)", t, sel); qlog("[quicker-boots-swap] %s", b); }
+    c->x[1] = (uint64_t)t;
+    f_833e8f50(c);
+    return 1;
 }
 
 /* ---- the release: the assignment ------------------------------------------------------------------------------------------- */

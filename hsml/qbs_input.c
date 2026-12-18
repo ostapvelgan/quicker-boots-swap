@@ -77,6 +77,9 @@ int qbs_cursor_tile(int cur, const uint8_t *tile, int n) {
     for (int i = 0; i < n; i++) if (cur && tile[i] == cur) return i;
     return 0;
 }
+int qbs_caption_tile(int sel, int open_site, int open_tile, int n) {
+    return open_site && open_tile >= 0 && open_tile < n ? open_tile : sel;
+}
 int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback) {
     return sel >= 0 && sel < n && tile[sel] > 0 ? tile[sel] : fallback;
 }

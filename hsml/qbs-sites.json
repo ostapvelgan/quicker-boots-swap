@@ -59,6 +59,13 @@
       "replace": true
     },
     {
+      "id": "name",
+      "kind": "entry",
+      "function": "0x33C8F50",
+      "host": "qbs_name",
+      "replace": true
+    },
+    {
       "id": "array1",
       "kind": "call",
       "at": "0x33C8C90",

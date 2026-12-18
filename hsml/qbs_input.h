@@ -40,6 +40,9 @@ int qbs_down_not_new(const QbsInput *s, uint32_t held, uint32_t prev);
 int qbs_plan_boots(int iron_count, int hover_count, uint8_t *out);
 /* The tile the cursor starts on: the slot's pair (cur, 0 = unknown) if listed, else the first. */
 int qbs_cursor_tile(int cur, const uint8_t *tile, int n);
+/* The tile the name label shows: at the open's own refresh (open_site) the tile the cursor starts on (open_tile), whose index the game's refresh
+   does not know (it uses 0); at any other refresh, or with no valid open tile, the game's own index (sel). */
+int qbs_caption_tile(int sel, int open_site, int open_tile, int n);
 /* The pair a release means: the tile the game's own selection is on (the slide's index, sel) when it is a listed tile, else the fallback
    (the caption's pair, which the game leaves on tile 0 at open). */
 int qbs_release_item(int sel, const uint8_t *tile, int n, int fallback);
